@@ -54,7 +54,7 @@ def setup_logging():
         handlers=handlers,
         force=True,
     )
-CURRENT_VERSION = "1.6.9"
+CURRENT_VERSION = "1.7.2"
 APP_NAME = "Stealth Luma"
 GITHUB_REPO = "T-RVSP/Stealth-Luma"
 GITHUB_API_LATEST_RELEASE = "https://api.github.com/repos/{0}/releases/latest".format(GITHUB_REPO)
@@ -73,9 +73,9 @@ STEALTH_REQUIRED_FILES = (STEALTH_DELETE_CACHE_EXE, STEALTH_USER32_SOURCE)
 APPLIST_MAX_ENTRIES = 168
 STEAM_WAYBACK_CALENDAR_URL = "https://web.archive.org/web/20260000000000*/http://media.steampowered.com/client/"
 DEFAULT_STEAM_DOWNGRADE_URL = (
-    "https://web.archive.org/web/20260619061028if_/http://media.steampowered.com/client/"
+    "https://web.archive.org/web/20260910135402if_/http://media.steampowered.com/client/"
 )
-DEFAULT_STEAM_VERSION_LABEL = "mer. 10 juin 2026"
+DEFAULT_STEAM_VERSION_LABEL = "jeu. 10 sept. 2026"
 STEAM_CFG_LINES = (
     "BootStrapperInhibitAll=Enable",
     "BootStrapperForceSelfUpdate=False",
@@ -605,7 +605,7 @@ def normalize_steam_downgrade_url(raw_url):
     match = re.search(r"web\.archive\.org/web/(\d+)(?:if_)?/(.+)", url, re.IGNORECASE)
     if not match:
         raise ValueError(
-            "URL Wayback invalide. Copiez le lien depuis le calendrier media.steampowered.com "
+            "URL Wayback invalide. Copiez le lien depuis le calendrier media.steampowered.com/client/ "
             "(clic droit sur l'heure → Copier l'adresse du lien)."
         )
 

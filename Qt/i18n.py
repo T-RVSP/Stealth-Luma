@@ -86,7 +86,7 @@ _STRINGS = {
         "settings_paths": "Chemins",
         "settings_steam_version": "Version Steam",
         "settings_app": "Application",
-        "steam_version_label": "mer. 10 juin 2026",
+        "steam_version_label": "jeu. 10 sept. 2026",
         "greenluma_not_found": "{0} introuvable",
         "greenluma_install_text": (
             "Les fichiers mode furtif sont absents du dossier GLinject "
@@ -255,7 +255,7 @@ _STRINGS = {
         "settings_paths": "Paths",
         "settings_steam_version": "Steam version",
         "settings_app": "Application",
-        "steam_version_label": "Wed. Jun 10, 2026",
+        "steam_version_label": "Thu. Sep 10, 2026",
         "greenluma_not_found": "{0} not found",
         "greenluma_install_text": (
             "Stealth mode files are missing from the GLinject folder "
