@@ -54,7 +54,7 @@ def setup_logging():
         handlers=handlers,
         force=True,
     )
-CURRENT_VERSION = "1.7.2"
+CURRENT_VERSION = "1.7.4"
 APP_NAME = "Stealth Luma"
 GITHUB_REPO = "T-RVSP/Stealth-Luma"
 GITHUB_API_LATEST_RELEASE = "https://api.github.com/repos/{0}/releases/latest".format(GITHUB_REPO)
@@ -66,10 +66,21 @@ GLINJECT_EXTRACT_BLOCKED = False
 GREENLUMA_DOWNLOAD_URL = "https://cs.rin.ru/forum/viewtopic.php?f=29&t=103709"
 GREENLUMA_ZIP_PASSWORD = "cs.rin.ru"
 STEALTH_DELETE_CACHE_EXE = "DeleteSteamAppCache.exe"
-STEALTH_USER32_SOURCE = "user32SF.dll"
-STEALTH_USER32_TARGET = "user32.dll"
+STEALTH_FAMILY_DLL = "InsaneFamily.dll"
+STEALTH_FAMILY_LOADER = "xinput1_4.dll"
 STEALTH_APPLIST_MANAGER = "AppListManager.exe"
-STEALTH_REQUIRED_FILES = (STEALTH_DELETE_CACHE_EXE, STEALTH_USER32_SOURCE)
+# InsaneFamilyPatch : xinput1_4.dll charge InsaneFamily.dll dans Steam.
+# user32.dll n'est pas utilisé : cette version exige AppList.ini et affiche
+# « Failed to open ini! ». Les AppID sont lus dans config/lua/steamluma.lua.
+STEALTH_DEPLOY_FILES = (
+    (STEALTH_FAMILY_DLL, STEALTH_FAMILY_DLL),
+    (STEALTH_FAMILY_LOADER, STEALTH_FAMILY_LOADER),
+)
+STEALTH_REQUIRED_FILES = (
+    STEALTH_DELETE_CACHE_EXE,
+    STEALTH_FAMILY_DLL,
+    STEALTH_FAMILY_LOADER,
+)
 APPLIST_MAX_ENTRIES = 168
 STEAM_WAYBACK_CALENDAR_URL = "https://web.archive.org/web/20260000000000*/http://media.steampowered.com/client/"
 DEFAULT_STEAM_DOWNGRADE_URL = (
@@ -466,7 +477,7 @@ def extract_greenluma_archive(zip_path):
     if not greenluma_is_installed():
         raise RuntimeError(
             "Archive extraite, mais les fichiers mode furtif sont introuvables dans GLinject "
-            "(DeleteSteamAppCache.exe, user32SF.dll). "
+            "(DeleteSteamAppCache.exe, InsaneFamily.dll, xinput1_4.dll). "
             "Vérifiez que vous avez sélectionné la bonne archive {0} 2026.".format(APP_NAME)
         )
 
@@ -1331,7 +1342,8 @@ def ensure_greenluma_path(config):
         logging.info("%s (mode furtif) trouvé dans GLinject : %s", APP_NAME, runtime)
     else:
         logging.info(
-            "Dossier GLinject prêt : %s - fichiers mode furtif manquants (DeleteSteamAppCache.exe, user32SF.dll)",
+            "Dossier GLinject prêt : %s - fichiers mode furtif manquants "
+            "(DeleteSteamAppCache.exe, InsaneFamily.dll, xinput1_4.dll)",
             glinject,
         )
 
@@ -1355,8 +1367,8 @@ def run_delete_steam_app_cache(glinject_path=None):
     logging.info("DeleteSteamAppCache.exe exécuté")
 
 
-def _steam_user32_backup_path():
-    return os.path.join(STEAM_BACKUP_DIR, "user32.dll.bak")
+def _steam_file_backup_path(target_name):
+    return os.path.join(STEAM_BACKUP_DIR, "{0}.bak".format(target_name))
 
 
 def _file_digest(path):
@@ -1367,28 +1379,32 @@ def _file_digest(path):
     return digest.hexdigest()
 
 
-def _get_injected_user32_source():
-    return os.path.join(get_glinject_path(), STEALTH_USER32_SOURCE)
+def _stealth_source_for_target(target_name):
+    for source_name, target in STEALTH_DEPLOY_FILES:
+        if target == target_name:
+            return os.path.join(get_glinject_path(), source_name)
+    return ""
 
 
-def is_steam_user32_injected(steam_dir=None, user32_path=None):
-    """True si user32.dll Steam est la copie injectée (user32SF.dll)."""
+def is_steam_stealth_file_injected(steam_dir=None, target_name=None, file_path=None):
+    """True si le fichier Steam est la copie déployée depuis GLinject."""
     steam_dir = steam_dir or get_steam_directory()
-    user32_path = user32_path or os.path.join(steam_dir, STEALTH_USER32_TARGET)
-    injected_src = _get_injected_user32_source()
-    if not os.path.isfile(user32_path) or not os.path.isfile(injected_src):
+    target_name = target_name or STEALTH_DEPLOY_FILES[0][1]
+    file_path = file_path or os.path.join(steam_dir, target_name)
+    injected_src = _stealth_source_for_target(target_name)
+    if not injected_src or not os.path.isfile(file_path) or not os.path.isfile(injected_src):
         return False
     try:
-        return _file_digest(user32_path) == _file_digest(injected_src)
+        return _file_digest(file_path) == _file_digest(injected_src)
     except OSError:
         return False
 
 
-def _backup_is_valid_original(backup_path):
+def _backup_is_valid_original(target_name, backup_path):
     if not os.path.isfile(backup_path):
         return False
-    injected_src = _get_injected_user32_source()
-    if not os.path.isfile(injected_src):
+    injected_src = _stealth_source_for_target(target_name)
+    if not injected_src or not os.path.isfile(injected_src):
         return True
     try:
         return _file_digest(backup_path) != _file_digest(injected_src)
@@ -1398,12 +1414,18 @@ def _backup_is_valid_original(backup_path):
 
 def _load_steam_user32_meta():
     if not os.path.isfile(STEALTH_USER32_META_PATH):
-        return {}
+        return {"files": {}}
     try:
         with open(STEALTH_USER32_META_PATH, "r", encoding="utf-8") as file_:
-            return json.load(file_)
+            meta = json.load(file_)
     except (OSError, json.JSONDecodeError):
-        return {}
+        return {"files": {}}
+    if "files" not in meta:
+        files = {}
+        if "had_original" in meta:
+            files["user32.dll"] = {"had_original": bool(meta["had_original"])}
+        meta = {"files": files}
+    return meta
 
 
 def _save_steam_user32_meta(meta):
@@ -1412,56 +1434,60 @@ def _save_steam_user32_meta(meta):
         json.dump(meta, file_)
 
 
-def mark_stealth_user32_deployed(steam_dir):
+def mark_stealth_files_deployed(steam_dir):
     os.makedirs(BASE_PATH, exist_ok=True)
     with open(STEALTH_SESSION_MARKER, "w", encoding="utf-8") as file_:
         json.dump({"steam_path": os.path.abspath(steam_dir)}, file_)
 
 
-def clear_stealth_user32_marker():
+def clear_stealth_files_marker():
     if os.path.isfile(STEALTH_SESSION_MARKER):
         os.remove(STEALTH_SESSION_MARKER)
 
 
-def stealth_user32_needs_restore(steam_dir=None):
+def stealth_files_need_restore(steam_dir=None):
     if os.path.isfile(STEALTH_SESSION_MARKER):
         return True
     steam_dir = steam_dir or get_steam_directory()
     if not steam_dir:
         return False
-    return is_steam_user32_injected(steam_dir)
+    return any(
+        is_steam_stealth_file_injected(steam_dir, target)
+        for _, target in STEALTH_DEPLOY_FILES
+    )
 
 
-def backup_steam_user32(steam_dir=None):
-    """Sauvegarde user32.dll Steam avant toute modification par Stealth Luma."""
+def backup_steam_stealth_files(steam_dir=None):
+    """Sauvegarde les fichiers Steam avant modification par Stealth Luma."""
     steam_dir = steam_dir or get_steam_directory()
     if not steam_dir or not os.path.isdir(steam_dir):
         return False
 
-    user32_path = os.path.join(steam_dir, STEALTH_USER32_TARGET)
-    backup_path = _steam_user32_backup_path()
     meta = _load_steam_user32_meta()
+    files_meta = meta.setdefault("files", {})
 
-    if not os.path.isfile(user32_path):
-        if "had_original" not in meta:
-            meta["had_original"] = False
-            _save_steam_user32_meta(meta)
-        return False
+    for _, target in STEALTH_DEPLOY_FILES:
+        target_path = os.path.join(steam_dir, target)
+        backup_path = _steam_file_backup_path(target)
+        entry = files_meta.setdefault(target, {})
 
-    if is_steam_user32_injected(steam_dir, user32_path):
-        if os.path.isfile(backup_path) and _backup_is_valid_original(backup_path):
-            return True
-        logging.warning(
-            "user32.dll Steam déjà injecté, sauvegarde ignorée pour ne pas écraser l'original"
-        )
-        return bool(os.path.isfile(backup_path) and _backup_is_valid_original(backup_path))
+        if not os.path.isfile(target_path):
+            entry.setdefault("had_original", False)
+            continue
 
-    if not os.path.isfile(backup_path):
-        os.makedirs(STEAM_BACKUP_DIR, exist_ok=True)
-        shutil.copy2(user32_path, backup_path)
-        logging.info("Sauvegarde Steam : %s -> %s", user32_path, backup_path)
+        if is_steam_stealth_file_injected(steam_dir, target, target_path):
+            logging.warning(
+                "%s Steam déjà injecté, sauvegarde ignorée pour ne pas écraser l'original",
+                target,
+            )
+            continue
 
-    meta["had_original"] = True
+        if not os.path.isfile(backup_path):
+            os.makedirs(STEAM_BACKUP_DIR, exist_ok=True)
+            shutil.copy2(target_path, backup_path)
+            logging.info("Sauvegarde Steam : %s -> %s", target_path, backup_path)
+        entry["had_original"] = True
+
     _save_steam_user32_meta(meta)
     return True
 
@@ -1502,7 +1528,7 @@ def create_initial_config(language, install_dir=None):
         ensure_greenluma_path(config)
     config.export_config()
     if is_valid_steam_path(config.steam_path):
-        backup_steam_user32(config.steam_path)
+        backup_steam_stealth_files(config.steam_path)
     return config
 
 
@@ -1538,74 +1564,82 @@ def run_uninstall_restore():
     return 0
 
 
-def restore_steam_user32(steam_dir=None, restart_steam=False):
-    """Restaure ou supprime user32.dll injecté dans le dossier Steam."""
+def _restore_steam_target(steam_dir, target, had_original):
+    dst = os.path.join(steam_dir, target)
+    backup_path = _steam_file_backup_path(target)
+
+    if had_original is False:
+        if os.path.isfile(dst):
+            os.remove(dst)
+            logging.info("%s supprimé du dossier Steam (absent à l'origine)", target)
+        return True
+
+    if os.path.isfile(backup_path) and _backup_is_valid_original(target, backup_path):
+        shutil.copy2(backup_path, dst)
+        logging.info("%s Steam restauré depuis la sauvegarde", target)
+        return True
+
+    if os.path.isfile(dst) and is_steam_stealth_file_injected(steam_dir, target, dst):
+        os.remove(dst)
+        logging.info("%s injecté supprimé du dossier Steam", target)
+        return True
+
+    if not os.path.isfile(dst):
+        return True
+
+    logging.warning("Restauration %s impossible : fichier non reconnu comme injecté", target)
+    return False
+
+
+def restore_steam_stealth_files(steam_dir=None, restart_steam=False):
+    """Restaure ou supprime les fichiers du mode furtif dans le dossier Steam."""
     steam_dir = steam_dir or get_steam_directory()
     if not steam_dir or not os.path.isdir(steam_dir):
-        logging.warning("Restauration user32 ignorée : chemin Steam introuvable")
+        logging.warning("Restauration mode furtif ignorée : chemin Steam introuvable")
         return False
 
-    user32_dst = os.path.join(steam_dir, STEALTH_USER32_TARGET)
-    backup_path = _steam_user32_backup_path()
     meta = _load_steam_user32_meta()
-
-    if not os.path.isfile(user32_dst) and not os.path.isfile(backup_path) and not meta:
-        clear_stealth_user32_marker()
+    files_meta = meta.get("files", {})
+    any_path = any(
+        os.path.isfile(os.path.join(steam_dir, target))
+        or os.path.isfile(_steam_file_backup_path(target))
+        for _, target in STEALTH_DEPLOY_FILES
+    )
+    if not any_path and not files_meta:
+        clear_stealth_files_marker()
         return False
 
     steam_was_running = is_steam_running()
-    had_original = meta.get("had_original")
-    if had_original is None:
-        if os.path.isfile(backup_path) and _backup_is_valid_original(backup_path):
-            had_original = True
-        elif os.path.isfile(user32_dst) and is_steam_user32_injected(steam_dir, user32_dst):
-            had_original = False
-
     restored = False
     for attempt in range(5):
         if is_steam_running():
             if not close_steam_for_downgrade(timeout=25):
                 logging.warning(
-                    "Steam encore actif avant restauration user32 (tentative %s/5)",
+                    "Steam encore actif avant restauration mode furtif (tentative %s/5)",
                     attempt + 1,
                 )
             time.sleep(1)
 
         try:
-            if had_original is False:
-                if os.path.isfile(user32_dst):
-                    os.remove(user32_dst)
-                    logging.info(
-                        "user32.dll supprimé du dossier Steam (absent à l'origine)"
-                    )
-                clear_stealth_user32_marker()
+            all_restored = True
+            for _, target in STEALTH_DEPLOY_FILES:
+                dst = os.path.join(steam_dir, target)
+                backup_path = _steam_file_backup_path(target)
+                had_original = files_meta.get(target, {}).get("had_original")
+                if had_original is None:
+                    if os.path.isfile(backup_path) and _backup_is_valid_original(target, backup_path):
+                        had_original = True
+                    elif os.path.isfile(dst) and is_steam_stealth_file_injected(steam_dir, target, dst):
+                        had_original = False
+                if not _restore_steam_target(steam_dir, target, had_original):
+                    all_restored = False
+            if all_restored:
+                clear_stealth_files_marker()
                 restored = True
                 break
-
-            if os.path.isfile(backup_path) and _backup_is_valid_original(backup_path):
-                shutil.copy2(backup_path, user32_dst)
-                logging.info("user32.dll Steam restauré depuis la sauvegarde")
-                clear_stealth_user32_marker()
-                restored = True
-                break
-
-            if os.path.isfile(user32_dst) and is_steam_user32_injected(steam_dir, user32_dst):
-                os.remove(user32_dst)
-                logging.info("user32.dll injecté supprimé du dossier Steam")
-                clear_stealth_user32_marker()
-                restored = True
-                break
-
-            if not os.path.isfile(user32_dst):
-                clear_stealth_user32_marker()
-                restored = True
-                break
-
-            logging.warning("Restauration user32 impossible : fichier non reconnu comme injecté")
-            break
         except OSError as err:
             logging.warning(
-                "Échec restauration user32 (tentative %s/5) : %s", attempt + 1, err
+                "Échec restauration mode furtif (tentative %s/5) : %s", attempt + 1, err
             )
             if attempt == 4:
                 logging.exception(err)
@@ -1614,21 +1648,21 @@ def restore_steam_user32(steam_dir=None, restart_steam=False):
 
     if restored and (restart_steam or steam_was_running):
         launch_steam(steam_dir)
-        logging.info("Steam relancé sans user32.dll injecté")
+        logging.info("Steam relancé sans les fichiers du mode furtif")
 
     return restored
 
 
 def restore_steam_user32_if_needed():
-    """Restaure user32.dll si une session furtive est active ou a été interrompue."""
+    """Restaure les fichiers mode furtif si une session est active ou a été interrompue."""
     setup_logging()
-    if not stealth_user32_needs_restore():
+    if not stealth_files_need_restore():
         return False
     manifest = load_install_manifest()
     steam_path = manifest.get("steam_path") or ""
     if config.steam_path:
         steam_path = steam_path or config.steam_path
-    return restore_steam_user32(steam_path or None)
+    return restore_steam_stealth_files(steam_path or None)
 
 
 def restore_steam_after_uninstall(steam_dir=None):
@@ -1645,13 +1679,18 @@ def restore_steam_after_uninstall(steam_dir=None):
 
 
 def remove_stealth_files_from_steam(steam_dir=None):
-    """Retire user32.dll injecté, AppList et AppListManager.exe du dossier Steam."""
+    """Retire les DLL injectées, AppList et AppListManager.exe du dossier Steam."""
     steam_dir = steam_dir or get_steam_directory()
     if not steam_dir or not os.path.isdir(steam_dir):
         logging.warning("Nettoyage mode furtif ignoré : chemin Steam introuvable")
         return False
 
-    restore_steam_user32(steam_dir)
+    restore_steam_stealth_files(steam_dir)
+
+    lua_path = os.path.join(get_steam_lua_path(steam_dir), "steamluma.lua")
+    if os.path.isfile(lua_path):
+        os.remove(lua_path)
+        logging.info("Lua InsaneFamilyPatch supprimé : %s", lua_path)
 
     applist_path = get_steam_applist_path(steam_dir)
     if os.path.isdir(applist_path):
@@ -1673,35 +1712,43 @@ def remove_local_app_data():
 
 
 def deploy_stealth_files_to_steam(steam_dir=None, glinject_path=None):
-    """Étapes 2-3 : copie user32SF.dll (renommé user32.dll) et AppListManager.exe vers Steam."""
+    """Copie InsaneFamily.dll et xinput1_4.dll (InsaneFamilyPatch) vers Steam."""
     steam_dir = steam_dir or get_steam_directory()
     glinject = os.path.abspath(glinject_path or get_glinject_path())
-    backup_steam_user32(steam_dir)
 
-    user32_dst = os.path.join(steam_dir, STEALTH_USER32_TARGET)
+    for source_name, _ in STEALTH_DEPLOY_FILES:
+        source_path = os.path.join(glinject, source_name)
+        if not os.path.isfile(source_path):
+            raise FileNotFoundError(
+                "{0} introuvable dans GLinject.".format(source_name)
+            )
+
+    backup_steam_stealth_files(steam_dir)
+
     meta = _load_steam_user32_meta()
-    if "had_original" not in meta:
-        meta["had_original"] = (
-            os.path.isfile(user32_dst)
-            and not is_steam_user32_injected(steam_dir, user32_dst)
-        )
-        _save_steam_user32_meta(meta)
+    files_meta = meta.setdefault("files", {})
+    for _, target in STEALTH_DEPLOY_FILES:
+        target_path = os.path.join(steam_dir, target)
+        entry = files_meta.setdefault(target, {})
+        if "had_original" not in entry:
+            entry["had_original"] = (
+                os.path.isfile(target_path)
+                and not is_steam_stealth_file_injected(steam_dir, target, target_path)
+            )
+    _save_steam_user32_meta(meta)
 
-    user32_src = os.path.join(glinject, STEALTH_USER32_SOURCE)
-    if not os.path.isfile(user32_src):
-        raise FileNotFoundError(
-            "{0} introuvable dans GLinject.".format(STEALTH_USER32_SOURCE)
-        )
-
-    shutil.copy2(user32_src, user32_dst)
-    logging.info("%s copié vers %s", STEALTH_USER32_SOURCE, user32_dst)
+    for source_name, target in STEALTH_DEPLOY_FILES:
+        source_path = os.path.join(glinject, source_name)
+        target_path = os.path.join(steam_dir, target)
+        shutil.copy2(source_path, target_path)
+        logging.info("%s copié vers %s", source_name, target_path)
 
     manager_src = os.path.join(glinject, STEALTH_APPLIST_MANAGER)
     if os.path.isfile(manager_src):
         shutil.copy2(manager_src, os.path.join(steam_dir, STEALTH_APPLIST_MANAGER))
         logging.info("%s copié vers le dossier Steam", STEALTH_APPLIST_MANAGER)
 
-    mark_stealth_user32_deployed(steam_dir)
+    mark_stealth_files_deployed(steam_dir)
 
 
 def launch_steam(steam_dir=None):
@@ -1998,7 +2045,7 @@ def get_config():
         config.export_config()
 
 def createFiles(games, steam_dir=None):
-    """Génère l'AppList dans le dossier Steam (remplace AppListManager.exe)."""
+    """Génère l'AppList dans le dossier Steam : un AppID par fichier .txt."""
     if not is_valid_steam_path(config.steam_path):
         raise RuntimeError("Chemin Steam invalide. Configurez Steam dans les paramètres.")
 
@@ -2013,7 +2060,32 @@ def createFiles(games, steam_dir=None):
         with open(os.path.join(applist_path, "{0}.txt".format(i)), "w") as file:
             file.write(games[i].id)
 
+    write_insane_family_lua(games, steam_dir=steam_dir, applist_path=applist_path)
     logging.info("AppList créée dans %s (%d entrée(s))", applist_path, len(games))
+
+
+def get_steam_lua_path(steam_dir=None):
+    target_dir = steam_dir or get_steam_directory()
+    return os.path.join(target_dir, "config", "lua")
+
+
+def write_insane_family_lua(games, steam_dir=None, applist_path=None):
+    """Écrit les AppID du profil dans config/lua pour InsaneFamilyPatch."""
+    if applist_path:
+        steam_dir = os.path.dirname(os.path.abspath(applist_path))
+    lua_dir = get_steam_lua_path(steam_dir)
+    os.makedirs(lua_dir, exist_ok=True)
+
+    lines = ["-- Genere par Stealth Luma : AppID du profil actif"]
+    for game in games:
+        appid = str(game.id).strip()
+        if appid.isdigit():
+            lines.append("addappid({0})".format(appid))
+
+    with open(os.path.join(lua_dir, "steamluma.lua"), "w", encoding="utf-8") as file:
+        file.write("\n".join(lines) + "\n")
+
+    logging.info("Lua InsaneFamilyPatch écrit dans %s (%d AppID)", lua_dir, len(lines) - 1)
 
 def parseSteamDB(html):
     p = parser(html, "html.parser")

@@ -151,11 +151,11 @@ class MainWindow(QMainWindow):
     def quit_application(self):
         try:
             steam_dir = core.config.steam_path if core.config else ""
-            if core.stealth_user32_needs_restore(steam_dir or None):
-                core.restore_steam_user32(steam_dir or None)
+            if core.stealth_files_need_restore(steam_dir or None):
+                core.restore_steam_stealth_files(steam_dir or None)
             self._stealth_user32_active = False
         except Exception:
-            logging.exception("Échec de la restauration user32.dll à la fermeture")
+            logging.exception("Échec de la restauration des fichiers furtifs à la fermeture")
         if getattr(self, "tray_icon", None):
             self.tray_icon.hide()
         QApplication.instance().quit()
@@ -226,10 +226,10 @@ class MainWindow(QMainWindow):
             )
         self.maybe_run_initial_steam_downgrade()
         try:
-            if core.stealth_user32_needs_restore():
+            if core.stealth_files_need_restore():
                 core.restore_steam_user32_if_needed()
         except Exception:
-            logging.exception("Échec restauration user32.dll au démarrage")
+            logging.exception("Échec restauration des fichiers furtifs au démarrage")
         if not core.config.manager_msg:
             self.show_popup(i18n.tr("welcome_popup", core.APP_NAME), self.acknowledge_manager, lambda: core.sys.exit())
 

@@ -90,7 +90,7 @@ _STRINGS = {
         "greenluma_not_found": "{0} introuvable",
         "greenluma_install_text": (
             "Les fichiers mode furtif sont absents du dossier GLinject "
-            "(DeleteSteamAppCache.exe, user32SF.dll).\n\n"
+            "(DeleteSteamAppCache.exe, InsaneFamily.dll, xinput1_4.dll).\n\n"
             "Téléchargez {0} 2026 sur cs.rin.ru, puis sélectionnez l'archive ZIP "
             "téléchargée pour l'installer automatiquement (mot de passe : cs.rin.ru)."
         ),
@@ -133,7 +133,7 @@ _STRINGS = {
         "entries_skipped": "\n\n{0} entrée(s) ignorée(s) (profil plein, max {1}).",
         "confirm_steam_restore": (
             "Steam va être fermé. Les fichiers mode furtif seront retirés "
-            "(user32.dll, AppList, AppListManager.exe), steam.cfg sera supprimé "
+            "(InsaneFamily.dll, xinput1_4.dll, AppList, AppListManager.exe), steam.cfg sera supprimé "
             "et la dernière version officielle sera téléchargée.\n\n"
             "Attendez que la fenêtre de mise à jour Steam se ferme toute seule avant de relancer Steam.\n\n"
             "Continuer ?"
@@ -141,7 +141,7 @@ _STRINGS = {
         "steam_restore_failed": "Restauration Steam échouée.\n\n{0}",
         "steam_restore_ok": (
             "Restauration lancée.\n\n"
-            "• Fichiers mode furtif retirés (user32.dll, AppList, AppListManager.exe).\n"
+            "• Fichiers mode furtif retirés (InsaneFamily.dll, xinput1_4.dll, AppList, AppListManager.exe).\n"
             "• steam.cfg a été supprimé.\n"
             "• Attendez que la fenêtre de mise à jour Steam se ferme toute seule.\n"
             "• Relancez ensuite Steam normalement."
@@ -166,7 +166,7 @@ _STRINGS = {
         "invalid_path": "Chemin invalide",
         "steam_exe_not_found": "Steam.exe introuvable dans ce dossier",
         "steam_not_detected": "Steam introuvable automatiquement. Indiquez le dossier d'installation.",
-        "stealth_files_missing": "Fichiers mode furtif introuvables (DeleteSteamAppCache.exe, user32SF.dll)",
+        "stealth_files_missing": "Fichiers mode furtif introuvables (DeleteSteamAppCache.exe, InsaneFamily.dll, xinput1_4.dll)",
         "stealth_files_blocked_defender": (
             "Windows Defender a bloqué l'extraction des fichiers mode furtif.\n\n"
             "Ajoutez une exclusion dans Sécurité Windows pour :\n"
@@ -259,7 +259,7 @@ _STRINGS = {
         "greenluma_not_found": "{0} not found",
         "greenluma_install_text": (
             "Stealth mode files are missing from the GLinject folder "
-            "(DeleteSteamAppCache.exe, user32SF.dll).\n\n"
+            "(DeleteSteamAppCache.exe, InsaneFamily.dll, xinput1_4.dll).\n\n"
             "Download {0} 2026 on cs.rin.ru, then select the downloaded ZIP archive "
             "to install automatically (password: cs.rin.ru)."
         ),
@@ -301,7 +301,7 @@ _STRINGS = {
         "entries_skipped": "\n\n{0} entry/entries skipped (profile full, max {1}).",
         "confirm_steam_restore": (
             "Steam will be closed. Stealth mode files will be removed "
-            "(user32.dll, AppList, AppListManager.exe), steam.cfg will be removed "
+            "(InsaneFamily.dll, xinput1_4.dll, AppList, AppListManager.exe), steam.cfg will be removed "
             "and the latest official version will be downloaded.\n\n"
             "Wait for the Steam update window to close on its own before relaunching Steam.\n\n"
             "Continue?"
@@ -309,7 +309,7 @@ _STRINGS = {
         "steam_restore_failed": "Steam restore failed.\n\n{0}",
         "steam_restore_ok": (
             "Restore started.\n\n"
-            "• Stealth mode files removed (user32.dll, AppList, AppListManager.exe).\n"
+            "• Stealth mode files removed (InsaneFamily.dll, xinput1_4.dll, AppList, AppListManager.exe).\n"
             "• steam.cfg has been removed.\n"
             "• Wait for the Steam update window to close on its own.\n"
             "• Then launch Steam normally."
@@ -334,7 +334,7 @@ _STRINGS = {
         "invalid_path": "Invalid path",
         "steam_exe_not_found": "Steam.exe not found in this folder",
         "steam_not_detected": "Steam not detected automatically. Enter the installation folder.",
-        "stealth_files_missing": "Stealth mode files not found (DeleteSteamAppCache.exe, user32SF.dll)",
+        "stealth_files_missing": "Stealth mode files not found (DeleteSteamAppCache.exe, InsaneFamily.dll, xinput1_4.dll)",
         "stealth_files_blocked_defender": (
             "Windows Defender blocked extraction of stealth mode files.\n\n"
             "Add an exclusion in Windows Security for:\n"
