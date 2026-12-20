@@ -366,9 +366,6 @@ class ModernLayoutBuilder:
     if hasattr(self.ui, "settings_steam_restore_btn"):
       return
 
-    self.ui.settings_steam_version_label = QLabel(core.DEFAULT_STEAM_VERSION_LABEL)
-    self.ui.settings_steam_version_label.setObjectName("settings_steam_version_label")
-
     self.ui.settings_steam_restore_btn = QPushButton("Restaurer")
     self.ui.settings_steam_restore_btn.setObjectName("settings_steam_restore_btn")
     self.ui.settings_steam_restore_btn.setCursor(Qt.PointingHandCursor)
@@ -383,7 +380,6 @@ class ModernLayoutBuilder:
       self.ui.settings_label_main,
       self.ui.settings_label_steam,
       self.ui.settings_steam_path,
-      self.ui.settings_steam_version_label,
       self.ui.settings_steam_restore_btn,
       self.ui.update_checkbox,
       self.ui.settings_cancel_btn,
@@ -403,8 +399,7 @@ class ModernLayoutBuilder:
     paths_layout.addWidget(self.ui.settings_steam_path)
     layout.addWidget(paths_section)
 
-    steam_section, steam_layout = self._settings_section("settings_steam_version")
-    steam_layout.addWidget(self.ui.settings_steam_version_label)
+    steam_section, steam_layout = self._settings_section("settings_steam_cleanup")
     steam_layout.addWidget(self.ui.settings_steam_restore_btn)
     layout.addWidget(steam_section)
 

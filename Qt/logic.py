@@ -12,6 +12,7 @@ from PyQt5.QtGui import QKeySequence, QIcon, QPalette, QColor, QPainter, QDeskto
 import os
 import logging
 import subprocess
+import threading
 import core
 from Qt.theme import Colors, tray_menu_stylesheet
 
@@ -42,7 +43,7 @@ class MainWindow(QMainWindow):
         self.load_game_config_thread = None
         self.profile_games_thread = None
         self.extract_greenluma_thread = None
-        self.steam_downgrade_thread = None
+        self.achievement_cache_thread = None
         self.installed_profiles_sync_thread = None
         self._installed_profiles_sync_timer = None
         self.reload_steam_profiles_thread = None
@@ -149,6 +150,7 @@ class MainWindow(QMainWindow):
         self._start_installed_profiles_sync()
 
     def quit_application(self):
+        self._stop_achievement_cache()
         try:
             steam_dir = core.config.steam_path if core.config else ""
             if core.stealth_files_need_restore(steam_dir or None):
@@ -224,7 +226,6 @@ class MainWindow(QMainWindow):
             self.show_popup(
                 i18n.tr("stealth_files_blocked_defender", core.get_glinject_path())
             )
-        self.maybe_run_initial_steam_downgrade()
         try:
             if core.stealth_files_need_restore():
                 core.restore_steam_user32_if_needed()
@@ -299,7 +300,6 @@ class MainWindow(QMainWindow):
             self.tray_icon.setToolTip(core.APP_NAME)
         self._layout_builder.apply_language()
         self._refresh_editor_table_labels()
-        self.refresh_steam_settings_status()
         profile_name = self._get_selected_profile_name()
         if profile_name in profile_manager.profiles:
             self.show_profile_games(profile_manager.profiles[profile_name])
@@ -323,32 +323,6 @@ class MainWindow(QMainWindow):
             header._add_btn.setToolTip(i18n.tr("editor_add_row_tooltip"))
         self.editor_model.refresh_labels()
         table.viewport().update()
-
-    def maybe_run_initial_steam_downgrade(self):
-        if not core.needs_steam_downgrade(core.config):
-            return False
-        if not core.is_valid_steam_path(core.config.steam_path):
-            return False
-        if self.steam_downgrade_thread is not None and self.steam_downgrade_thread.isRunning():
-            return False
-
-        logging.info("Mise à jour Steam requise (steam.cfg absent)")
-        self.steam_downgrade_thread = SteamDowngradeThread(core.DEFAULT_STEAM_DOWNGRADE_URL)
-        self.steam_downgrade_thread.signal.connect(self.on_initial_steam_downgrade_finished)
-        self.steam_downgrade_thread.start()
-        return True
-
-    def on_initial_steam_downgrade_finished(self, result):
-        if isinstance(result, Exception):
-            core.logging.exception(result)
-            return
-
-        with core.get_config() as config:
-            config.steam_downgrade_done = True
-            config.steam_downgrade_url = result
-
-        logging.info("Downgrade Steam automatique terminé : %s", result)
-        self.refresh_steam_settings_status()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -1073,8 +1047,6 @@ class MainWindow(QMainWindow):
         widget = self.main_window.settings_window
         if widget.isHidden():
             self._load_settings_fields()
-            self.refresh_steam_settings_status()
-            self.maybe_run_initial_steam_downgrade()
             self.toggle_widget(widget)
             return
 
@@ -1089,11 +1061,6 @@ class MainWindow(QMainWindow):
         ui = self.main_window
         ui.settings_steam_path.setText(core.config.steam_path)
         ui.update_checkbox.setChecked(core.config.check_update)
-
-    def refresh_steam_settings_status(self):
-        label = getattr(self.main_window, "settings_steam_version_label", None)
-        if label is not None:
-            label.setText(i18n.tr("steam_version_label"))
 
     def persist_settings(self):
         previous_steam_path = core.config.steam_path
@@ -1189,11 +1156,11 @@ class MainWindow(QMainWindow):
             return
         self._settings_was_open = False
         self._load_settings_fields()
-        self.refresh_steam_settings_status()
         self.toggle_widget(self.main_window.settings_window)
 
     def start_steam_restore(self):
         self.hide_popup()
+        self._stop_achievement_cache()
         self._settings_was_open = False
         ui = self.main_window
         ui.settings_steam_restore_btn.setEnabled(False)
@@ -1212,7 +1179,6 @@ class MainWindow(QMainWindow):
             return
 
         self._stealth_user32_active = False
-        self.refresh_steam_settings_status()
         self.show_popup(i18n.tr("steam_restore_ok"))
 
     # Generation Functions
@@ -1227,11 +1193,6 @@ class MainWindow(QMainWindow):
             self.show_greenluma_install_dialog(retry_callback=self.run_GreenLuma)
             return
 
-        if core.needs_steam_downgrade(core.config):
-            self.maybe_run_initial_steam_downgrade()
-            self.show_popup(i18n.tr("steam_downgrade_required", core.DEFAULT_STEAM_VERSION_LABEL))
-            return
-
         profile_name = self._get_selected_profile_name()
         if profile_name not in profile_manager.profiles:
             self.show_popup(i18n.tr("no_steam_account"))
@@ -1240,10 +1201,6 @@ class MainWindow(QMainWindow):
         profile = profile_manager.profiles[profile_name]
 
         launch_games = core.get_launch_games_for_profile(profile, profile_manager)
-        if not launch_games and not core.is_steam_account_profile(profile):
-            self.show_popup(i18n.tr("profile_no_entries"))
-            return
-
         if launch_games and core.profile_exceeds_applist_limit(profile, profile_manager):
             self.show_popup(
                 i18n.tr(
@@ -1268,7 +1225,7 @@ class MainWindow(QMainWindow):
         if self.is_steam_running():
             core.logging.info("Fermeture de Steam")
             self.toggle_widget(self.main_window.closing_steam)
-            if not core.close_steam_for_downgrade():
+            if not core.close_steam():
                 self.toggle_widget(self.main_window.closing_steam, True)
                 self.show_popup(i18n.tr("cannot_close_steam"))
                 return
@@ -1276,11 +1233,13 @@ class MainWindow(QMainWindow):
             core.time.sleep(1)
 
         try:
+            self._stop_achievement_cache()
             core.run_delete_steam_app_cache(gl_path)
-            core.createFiles(launch_games)
+            core.createFiles(launch_games, profile_manager=profile_manager)
             core.deploy_stealth_files_to_steam(glinject_path=gl_path)
             self._stealth_user32_active = True
             core.launch_steam()
+            self._start_achievement_cache(launch_games, profile)
             logging.info("Steam lancé en mode furtif")
             self.minimize_to_tray()
         except OSError as err:
@@ -1310,7 +1269,7 @@ class MainWindow(QMainWindow):
 
         try:
             launch_games = core.get_launch_games_for_profile(profile, profile_manager)
-            core.createFiles(launch_games)
+            core.createFiles(launch_games, profile_manager=profile_manager)
         except (OSError, RuntimeError) as err:
             logging.exception(err)
             if popup:
@@ -1370,7 +1329,6 @@ class MainWindow(QMainWindow):
 
         self.main_window.settings_steam_path.setText(path)
         self.sync_steam_profiles()
-        self.maybe_run_initial_steam_downgrade()
         self.toggle_widget(self.main_window.set_steam_path_window)
 
     def setup_steam_path(self):
@@ -1528,6 +1486,42 @@ class MainWindow(QMainWindow):
         self._sync_overlay_stack()
         self.main_window.popup_btn1.setFocus()
 
+    def _start_achievement_cache(self, launch_games, profile):
+        if not core.is_valid_steam_path(core.config.steam_path):
+            return
+        account_id = core.get_steam_account_id(
+            core.config.steam_path,
+            getattr(profile, "steam_id", ""),
+        )
+        if not account_id:
+            logging.warning("Cache succès Steam non démarré : compte Steam introuvable")
+            return
+        known_appids = core.collect_server_hidden_games(
+            launch_games,
+            steam_dir=core.config.steam_path,
+            profile_manager=profile_manager,
+        )
+        self.achievement_cache_thread = AchievementCacheThread(
+            core.config.steam_path,
+            account_id,
+            known_appids,
+        )
+        self.achievement_cache_thread.start()
+        logging.info(
+            "Cache succès Steam démarré (compte %s, %d AppID surveillés)",
+            account_id,
+            len(known_appids),
+        )
+
+    def _stop_achievement_cache(self):
+        thread = self.achievement_cache_thread
+        if thread is None:
+            return
+        if thread.isRunning():
+            thread.stop()
+            thread.wait(5000)
+        self.achievement_cache_thread = None
+
     def is_steam_running(self):
         return core.is_steam_running()
 
@@ -1566,19 +1560,51 @@ class SteamRestoreThread(QThread):
             self.signal.emit(err)
 
 
-class SteamDowngradeThread(QThread):
+class AchievementCacheThread(QThread):
     signal = pyqtSignal("PyQt_PyObject")
 
-    def __init__(self, raw_url):
+    def __init__(self, steam_dir, account_id, known_appids):
         super().__init__()
-        self.raw_url = raw_url
+        self.steam_dir = steam_dir
+        self.account_id = account_id
+        self.known_appids = list(known_appids or [])
+        self._stop_event = threading.Event()
+
+    def stop(self):
+        self._stop_event.set()
 
     def run(self):
+        cache = core.AchievementCache(self.steam_dir, self.account_id)
+        active = set()
         try:
-            package_url = core.perform_steam_downgrade(self.raw_url)
-            self.signal.emit(package_url)
-        except Exception as err:
-            self.signal.emit(err)
+            while not self._stop_event.is_set():
+                try:
+                    running = core.find_running_steam_game_appids(
+                        self.steam_dir,
+                        self.known_appids,
+                    )
+                    for appid in sorted(running - active):
+                        cache.begin(appid)
+                        logging.info("Succès Steam : session mise en cache pour AppID %s", appid)
+                    for appid in active & running:
+                        cache.poll(appid)
+                    for appid in sorted(active - running):
+                        cache.poll(appid)
+                        path = cache.flush(appid)
+                        logging.info(
+                            "Succès Steam : jeu %s fermé, cache validé (%s)",
+                            appid,
+                            path or "aucune donnée",
+                        )
+                        self.signal.emit({"appid": appid, "path": path})
+                    active = running
+                except Exception:
+                    logging.exception("Erreur cache succès Steam")
+                self._stop_event.wait(2.0)
+        finally:
+            for appid in list(active):
+                cache.poll(appid)
+            cache.flush_all()
 
 
 class ExtractGreenLumaThread(QThread):

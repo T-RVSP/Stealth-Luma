@@ -81,16 +81,10 @@ STEALTH_REQUIRED_FILES = (
     STEALTH_FAMILY_DLL,
     STEALTH_FAMILY_LOADER,
 )
-APPLIST_MAX_ENTRIES = 168
-STEAM_WAYBACK_CALENDAR_URL = "https://web.archive.org/web/20260000000000*/http://media.steampowered.com/client/"
-DEFAULT_STEAM_DOWNGRADE_URL = (
-    "https://web.archive.org/web/20260910135402if_/http://media.steampowered.com/client/"
-)
-DEFAULT_STEAM_VERSION_LABEL = "jeu. 10 sept. 2026"
-STEAM_CFG_LINES = (
-    "BootStrapperInhibitAll=Enable",
-    "BootStrapperForceSelfUpdate=False",
-)
+STEAMLUA_TOML_NAME = "opensteamtool.toml"
+STEAMLUA_TOML_MARKER = "# Genere par Stealth Luma : configuration InsaneFamilyPatch"
+STEAMLUA_TOML_BACKUP_PATH = os.path.join(STEAM_BACKUP_DIR, "opensteamtool.toml.bak")
+APPLIST_MAX_ENTRIES = 1000
 
 
 def get_app_directory():
@@ -367,7 +361,7 @@ class ProfileManager:
             os.remove(filepath)
 
 class Config:
-    def __init__(self, steam_path="", greenluma_path="", no_hook=False, version=CURRENT_VERSION, last_profile="default", check_update=True, use_steamdb=False, manager_msg=False, steam_downgrade_done=False, steam_downgrade_url="", language="fr"):
+    def __init__(self, steam_path="", greenluma_path="", no_hook=False, version=CURRENT_VERSION, last_profile="default", check_update=True, use_steamdb=False, manager_msg=False, language="fr"):
         self.steam_path = steam_path
         self.greenluma_path = greenluma_path
         self.no_hook = no_hook
@@ -376,8 +370,6 @@ class Config:
         self.check_update = check_update
         self.use_steamdb = use_steamdb
         self.manager_msg = manager_msg
-        self.steam_downgrade_done = steam_downgrade_done
-        self.steam_downgrade_url = steam_downgrade_url
         self.language = language
 
     def export_config(self):
@@ -607,38 +599,6 @@ def get_steam_directory():
     return os.path.dirname(get_steam_exe_path())
 
 
-def normalize_steam_downgrade_url(raw_url):
-    """Transforme une URL Wayback en URL overridepackageurl valide pour Steam."""
-    url = raw_url.strip()
-    if not url:
-        raise ValueError("Veuillez coller une URL Wayback Machine.")
-
-    match = re.search(r"web\.archive\.org/web/(\d+)(?:if_)?/(.+)", url, re.IGNORECASE)
-    if not match:
-        raise ValueError(
-            "URL Wayback invalide. Copiez le lien depuis le calendrier media.steampowered.com/client/ "
-            "(clic droit sur l'heure → Copier l'adresse du lien)."
-        )
-
-    timestamp = match.group(1)
-    original = match.group(2).strip().rstrip("/")
-    if not original.startswith(("http://", "https://")):
-        original = "https://{0}".format(original.lstrip("/"))
-
-    return "http://web.archive.org/web/{0}if_/{1}".format(timestamp, original)
-
-
-def get_target_steam_downgrade_url():
-    return normalize_steam_downgrade_url(DEFAULT_STEAM_DOWNGRADE_URL)
-
-
-def needs_steam_downgrade(config):
-    steam_path = getattr(config, "steam_path", "") or ""
-    if not is_valid_steam_path(steam_path):
-        return False
-    return not has_steam_cfg(steam_path)
-
-
 def is_steam_running():
     try:
         import psutil
@@ -657,7 +617,7 @@ def is_steam_running():
     return False
 
 
-def close_steam_for_downgrade(timeout=30):
+def close_steam(timeout=30):
     if not is_steam_running():
         return True
 
@@ -686,81 +646,41 @@ def close_steam_for_downgrade(timeout=30):
     return not is_steam_running()
 
 
-def write_steam_cfg(steam_dir=None):
+def remove_legacy_steam_cfg(steam_dir=None):
+    """Retire l'ancien verrou de mise à jour Steam créé par les versions précédentes."""
     target_dir = steam_dir or get_steam_directory()
     cfg_path = os.path.join(target_dir, "steam.cfg")
-    with open(cfg_path, "w", encoding="utf-8") as f:
-        f.write("\n".join(STEAM_CFG_LINES) + "\n")
-    logging.info("steam.cfg créé : %s", cfg_path)
-    return cfg_path
-
-
-def get_steam_cfg_path(steam_dir=None):
-    target_dir = steam_dir or get_steam_directory()
-    return os.path.join(target_dir, "steam.cfg")
-
-
-def has_steam_cfg(steam_dir=None):
-    return os.path.isfile(get_steam_cfg_path(steam_dir))
-
-
-def remove_steam_cfg(steam_dir=None):
-    cfg_path = get_steam_cfg_path(steam_dir)
-    if os.path.isfile(cfg_path):
+    if not os.path.isfile(cfg_path):
+        return False
+    try:
+        with open(cfg_path, "r", encoding="utf-8", errors="ignore") as file_:
+            content = file_.read()
+    except OSError:
+        return False
+    if "BootStrapper" not in content:
+        return False
+    try:
         os.remove(cfg_path)
-        logging.info("steam.cfg supprimé : %s", cfg_path)
-        return True
-    return False
-
-
-def perform_steam_downgrade(raw_url):
-    package_url = normalize_steam_downgrade_url(raw_url)
-    steam_exe = get_steam_exe_path()
-    steam_dir = get_steam_directory()
-
-    if not close_steam_for_downgrade():
-        raise RuntimeError(
-            "Impossible de fermer Steam. Fermez-le complètement (y compris la zone de notification) puis réessayez."
-        )
-
-    write_steam_cfg(steam_dir)
-    subprocess.Popen(
-        [
-            steam_exe,
-            "-forcesteamupdate",
-            "-forcepackagedownload",
-            "-overridepackageurl",
-            package_url,
-            "-exitsteam",
-        ],
-        cwd=steam_dir,
-    )
-    logging.info("Downgrade Steam lancé avec %s", package_url)
-    return package_url
+    except OSError as err:
+        logging.warning("Impossible de supprimer steam.cfg : %s", err)
+        return False
+    logging.info("Ancien verrou de mise à jour Steam supprimé : %s", cfg_path)
+    return True
 
 
 def perform_steam_restore():
-    """Supprime les fichiers mode furtif, steam.cfg et force la mise à jour officielle."""
-    steam_exe = get_steam_exe_path()
+    """Retire les fichiers du mode furtif et relance Steam normalement."""
     steam_dir = get_steam_directory()
 
-    if not close_steam_for_downgrade():
+    if not close_steam():
         raise RuntimeError(
             "Impossible de fermer Steam. Fermez-le complètement (y compris la zone de notification) puis réessayez."
         )
 
     remove_stealth_files_from_steam(steam_dir)
-    remove_steam_cfg(steam_dir)
-    subprocess.Popen(
-        [
-            steam_exe,
-            "-forcesteamupdate",
-            "-forcepackagedownload",
-            "-exitsteam",
-        ],
-        cwd=steam_dir,
-    )
-    logging.info("Restauration Steam lancée (mise à jour officielle)")
+    remove_legacy_steam_cfg(steam_dir)
+    launch_steam(steam_dir)
+    logging.info("Restauration Steam terminée : mode normal relancé")
     return True
 
 
@@ -866,7 +786,7 @@ def get_game_profiles_for_selector(profile_manager):
 
 
 def merge_linked_profile_games(steam_profile, profile_manager):
-    """Fusionne les jeux/DLC des profils jeux liés (max 168 entrées)."""
+    """Fusionne les jeux/DLC des profils jeux liés (max APPLIST_MAX_ENTRIES entrées)."""
     games = []
     seen_ids = set()
     for linked_name in getattr(steam_profile, "linked_game_profiles", []):
@@ -1177,7 +1097,20 @@ def sync_installed_game_profiles(profile_manager, steam_path, load_dlc=False):
     removed = remove_uninstalled_game_profiles(profile_manager, steam_path)
     created = []
     for game in get_installed_base_games(steam_path):
-        if find_game_profile(profile_manager, game) or profile_manager.profile_exists(game.name):
+        existing = find_game_profile(profile_manager, game)
+        if existing:
+            if (
+                is_game_profile(existing)
+                and existing.source_app_id
+                and is_placeholder_app_name(existing.name, existing.source_app_id)
+                and not is_placeholder_app_name(game.name, game.id)
+            ):
+                old_name = existing.name
+                new_name = profile_manager.unique_profile_name(game.name)
+                if rename_game_profile_everywhere(profile_manager, old_name, new_name):
+                    logging.info("Profil %s renommé en %s", old_name, new_name)
+            continue
+        if profile_manager.profile_exists(game.name):
             continue
         if not profile_manager.create_profile(game.name, games=[game], source_app_id=game.id):
             continue
@@ -1237,7 +1170,11 @@ def get_installed_base_games(steam_path):
         if metadata.get("type") not in ("game", "demo", "beta"):
             continue
 
-        name = manifest_name or metadata.get("name") or appid
+        metadata_name = (metadata.get("name") or "").strip()
+        if re.fullmatch(r"appid_\d+", manifest_name.strip(), re.IGNORECASE) and metadata_name:
+            name = metadata_name
+        else:
+            name = manifest_name or metadata_name or appid
         games.append(Game(appid, name, "Game"))
 
     _save_steam_app_cache(cache)
@@ -1258,6 +1195,53 @@ def find_game_profile(profile_manager, game):
             return profile
 
     return None
+
+
+_PLACEHOLDER_APP_NAME_RE = re.compile(r"^appid_\d+$", re.IGNORECASE)
+
+
+def is_placeholder_app_name(name, appid=""):
+    """Nom de secours (« appid_431960 ») quand le manifeste n'a pas de vrai nom."""
+    clean = str(name or "").strip()
+    if not clean:
+        return True
+    if not _PLACEHOLDER_APP_NAME_RE.match(clean):
+        return False
+    return not appid or clean.lower() == "appid_{0}".format(appid).lower()
+
+
+def rename_game_profile_everywhere(profile_manager, old_name, new_name):
+    """Renomme un profil jeu et met à jour les liens/exclusions des profils Steam."""
+    if old_name == new_name or old_name not in profile_manager.profiles:
+        return False
+    if new_name in profile_manager.profiles:
+        return False
+
+    profile = profile_manager.profiles[old_name]
+    profile_manager.rename_profile(old_name, new_name)
+    for game in profile.games:
+        if game.id == profile.source_app_id and game.type == "Game":
+            game.name = new_name
+    profile.export_profile(PROFILES_PATH)
+
+    for other in profile_manager.profiles.values():
+        if other is profile or not is_steam_account_profile(other):
+            continue
+        links_changed = False
+        for attr in ("linked_game_profiles", "excluded_game_profiles"):
+            names = getattr(other, attr, [])
+            updated = [new_name if name == old_name else name for name in names]
+            if updated != names:
+                setattr(other, attr, updated)
+                links_changed = True
+        if links_changed:
+            other.export_profile(PROFILES_PATH)
+
+    app_config = globals().get("config")
+    if app_config is not None and getattr(app_config, "last_profile", "") == old_name:
+        app_config.last_profile = new_name
+        app_config.export_config()
+    return True
 
 
 def get_profile_main_game(profile, steam_path=None):
@@ -1613,7 +1597,7 @@ def restore_steam_stealth_files(steam_dir=None, restart_steam=False):
     restored = False
     for attempt in range(5):
         if is_steam_running():
-            if not close_steam_for_downgrade(timeout=25):
+            if not close_steam(timeout=25):
                 logging.warning(
                     "Steam encore actif avant restauration mode furtif (tentative %s/5)",
                     attempt + 1,
@@ -1674,7 +1658,7 @@ def restore_steam_after_uninstall(steam_dir=None):
         return False
 
     remove_stealth_files_from_steam(steam_dir)
-    remove_steam_cfg(steam_dir)
+    remove_legacy_steam_cfg(steam_dir)
     return True
 
 
@@ -1691,6 +1675,8 @@ def remove_stealth_files_from_steam(steam_dir=None):
     if os.path.isfile(lua_path):
         os.remove(lua_path)
         logging.info("Lua InsaneFamilyPatch supprimé : %s", lua_path)
+
+    remove_steam_insane_family_toml(steam_dir)
 
     applist_path = get_steam_applist_path(steam_dir)
     if os.path.isdir(applist_path):
@@ -1757,8 +1743,209 @@ def launch_steam(steam_dir=None):
     if not os.path.isfile(steam_exe):
         steam_exe = get_steam_exe_path()
         steam_dir = get_steam_directory()
+    remove_legacy_steam_cfg(steam_dir)
     subprocess.Popen([steam_exe], cwd=steam_dir)
     logging.info("Steam lancé depuis %s", steam_dir)
+
+
+STEAM_ACCOUNT_ID_OFFSET = 76561197960265728
+STEAM_ACHIEVEMENT_CACHE_MAX_APPS = 64
+
+
+def get_steam_account_id(steam_dir=None, steam_id=""):
+    """Compte Steam local (SteamID3) à partir du SteamID64 ou de loginusers.vdf."""
+    steam_id = str(steam_id or "").strip()
+    if steam_id.isdigit():
+        account_id = int(steam_id) - STEAM_ACCOUNT_ID_OFFSET
+        if 0 < account_id <= 0xFFFFFFFF:
+            return str(account_id)
+
+    target_dir = steam_dir or get_steam_directory()
+    for account in get_steam_saved_accounts(target_dir):
+        if not account.get("most_recent"):
+            continue
+        raw = str(account.get("steam_id", "")).strip()
+        if raw.isdigit():
+            account_id = int(raw) - STEAM_ACCOUNT_ID_OFFSET
+            if 0 < account_id <= 0xFFFFFFFF:
+                return str(account_id)
+
+    userdata = os.path.join(target_dir, "userdata")
+    if os.path.isdir(userdata):
+        candidates = sorted(
+            name
+            for name in os.listdir(userdata)
+            if name.isdigit() and os.path.isdir(os.path.join(userdata, name))
+        )
+        if candidates:
+            return candidates[-1]
+    return ""
+
+
+def get_steam_stats_path(steam_dir, account_id, appid):
+    return os.path.join(
+        steam_dir,
+        "appcache",
+        "stats",
+        "UserGameStats_{0}_{1}.bin".format(account_id, appid),
+    )
+
+
+class AchievementCache:
+    """Garde en mémoire les stats Steam d'un jeu et les réécrit avec son vrai AppID à la fermeture."""
+
+    def __init__(self, steam_dir, account_id):
+        self.steam_dir = steam_dir
+        self.account_id = str(account_id)
+        self._sessions = {}
+
+    def path_for(self, appid):
+        return get_steam_stats_path(self.steam_dir, self.account_id, appid)
+
+    @staticmethod
+    def _read(path):
+        try:
+            with open(path, "rb") as file_:
+                return file_.read()
+        except OSError:
+            return b""
+
+    def begin(self, appid):
+        appid = str(appid)
+        path = self.path_for(appid)
+        blob = self._read(path)
+        self._sessions.pop(appid, None)
+        while len(self._sessions) >= STEAM_ACHIEVEMENT_CACHE_MAX_APPS:
+            self._sessions.pop(next(iter(self._sessions)))
+        self._sessions[appid] = {"path": path, "blob": blob}
+        return blob
+
+    def poll(self, appid):
+        session = self._sessions.get(str(appid))
+        if session is None:
+            return b""
+        blob = self._read(session["path"])
+        if blob and blob != session["blob"]:
+            session["blob"] = blob
+        return session["blob"]
+
+    def flush(self, appid):
+        appid = str(appid)
+        session = self._sessions.pop(appid, None)
+        if session is None:
+            return ""
+
+        path = session["path"]
+        latest = self._read(path)
+        cached = session.get("blob") or b""
+        final_blob = latest or cached
+        if not final_blob:
+            return ""
+
+        if final_blob != latest:
+            try:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                tmp_path = path + ".tmp"
+                with open(tmp_path, "wb") as file_:
+                    file_.write(final_blob)
+                os.replace(tmp_path, path)
+            except OSError as err:
+                logging.warning("Écriture succès Steam impossible pour %s : %s", appid, err)
+                return ""
+            logging.info(
+                "Succès Steam restaurés depuis le cache pour AppID %s (%d octets)",
+                appid,
+                len(final_blob),
+            )
+        else:
+            logging.info(
+                "Succès Steam prêts pour l'AppID %s (%d octets)",
+                appid,
+                len(final_blob),
+            )
+        return path
+
+    def flush_all(self):
+        return [
+            self.flush(appid)
+            for appid in list(self._sessions.keys())
+        ]
+
+
+def _get_installed_app_install_dirs(steam_path):
+    """AppID -> dossier d'installation (pour repérer un jeu par son exécutable)."""
+    result = {}
+    if not steam_path or not os.path.isdir(steam_path):
+        return result
+    for library in get_steam_library_folders(steam_path):
+        steamapps = os.path.join(library, "steamapps")
+        if not os.path.isdir(steamapps):
+            continue
+        for filename in os.listdir(steamapps):
+            if not filename.startswith("appmanifest_") or not filename.endswith(".acf"):
+                continue
+            try:
+                with open(os.path.join(steamapps, filename), "r", encoding="utf-8", errors="ignore") as file_:
+                    content = file_.read()
+            except OSError:
+                continue
+            appid = _parse_acf_value(content, "appid") or filename[len("appmanifest_"):-4]
+            install_dir = _parse_acf_value(content, "installdir")
+            if appid.isdigit() and install_dir:
+                result[appid] = os.path.join(steamapps, "common", install_dir)
+    return result
+
+
+def find_running_steam_game_appids(steam_dir=None, known_appids=None):
+    """AppID des jeux Steam en cours d'exécution (environnement Steam ou dossier d'installation)."""
+    try:
+        import psutil
+    except ImportError:
+        return set()
+
+    known = {
+        str(appid)
+        for appid in (known_appids or [])
+        if str(appid).isdigit()
+    }
+    skip_names = {"steam.exe", "steamwebhelper.exe", "steamservice.exe"}
+    running = set()
+    exe_paths = []
+
+    for proc in psutil.process_iter(["pid", "name", "exe"]):
+        try:
+            info = proc.info
+            name = (info.get("name") or "").lower()
+            if name in skip_names:
+                continue
+            exe = info.get("exe") or ""
+            if exe:
+                exe_paths.append(exe)
+            env = proc.environ()
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess, OSError):
+            continue
+        for key in ("SteamAppId", "SteamGameId"):
+            value = str(env.get(key) or "").strip()
+            if not value.isdigit() or int(value) <= 0:
+                continue
+            if not known or value in known:
+                running.add(value)
+            break
+
+    steam_path = steam_dir or ""
+    if steam_path and is_valid_steam_path(steam_path):
+        for appid, install_dir in _get_installed_app_install_dirs(steam_path).items():
+            if known and appid not in known:
+                continue
+            root = os.path.normcase(os.path.abspath(install_dir))
+            sep = os.sep
+            for exe in exe_paths:
+                exe_norm = os.path.normcase(os.path.abspath(exe))
+                if exe_norm.startswith(root + sep):
+                    running.add(appid)
+                    break
+
+    return running
 
 
 STEAM_APP_CACHE_PATH = os.path.join(BASE_PATH, "steam_app_cache.json")
@@ -2044,7 +2231,7 @@ def get_config():
     finally:
         config.export_config()
 
-def createFiles(games, steam_dir=None):
+def createFiles(games, steam_dir=None, profile_manager=None):
     """Génère l'AppList dans le dossier Steam : un AppID par fichier .txt."""
     if not is_valid_steam_path(config.steam_path):
         raise RuntimeError("Chemin Steam invalide. Configurez Steam dans les paramètres.")
@@ -2061,6 +2248,12 @@ def createFiles(games, steam_dir=None):
             file.write(games[i].id)
 
     write_insane_family_lua(games, steam_dir=steam_dir, applist_path=applist_path)
+    write_insane_family_toml(
+        games,
+        steam_dir=steam_dir,
+        applist_path=applist_path,
+        profile_manager=profile_manager,
+    )
     logging.info("AppList créée dans %s (%d entrée(s))", applist_path, len(games))
 
 
@@ -2086,6 +2279,110 @@ def write_insane_family_lua(games, steam_dir=None, applist_path=None):
         file.write("\n".join(lines) + "\n")
 
     logging.info("Lua InsaneFamilyPatch écrit dans %s (%d AppID)", lua_dir, len(lines) - 1)
+
+
+def get_steam_toml_path(steam_dir=None):
+    target_dir = steam_dir or get_steam_directory()
+    return os.path.join(target_dir, STEAMLUA_TOML_NAME)
+
+
+def _format_toml_appids(games):
+    """AppID numériques uniques (Game ou identifiant brut), dans l'ordre donné."""
+    appids = []
+    seen = set()
+    for game in games:
+        raw = str(getattr(game, "id", game)).strip()
+        if not raw.isdigit():
+            continue
+        appid = int(raw)
+        if not 0 < appid <= 0xFFFFFFFF or appid in seen:
+            continue
+        seen.add(appid)
+        appids.append(str(appid))
+    return appids
+
+
+def collect_server_hidden_games(games=None, steam_dir=None, profile_manager=None):
+    """Union des AppID connus (profil actif, tous profils, jeux installés)."""
+    collected = []
+    for game in games or []:
+        collected.append(str(getattr(game, "id", game)))
+
+    if profile_manager is None:
+        try:
+            profile_manager = ProfileManager()
+        except Exception:
+            profile_manager = None
+    if profile_manager is not None:
+        for profile in profile_manager.profiles.values():
+            for game in getattr(profile, "games", []) or []:
+                collected.append(str(game.id))
+
+    target_dir = steam_dir or (config.steam_path if config else "")
+    if target_dir and is_valid_steam_path(target_dir):
+        for appid, name in scan_installed_steam_apps(target_dir).items():
+            if not _should_skip_steam_app(appid, name):
+                collected.append(str(appid))
+
+    return _format_toml_appids(collected)
+
+
+def write_insane_family_toml(games, steam_dir=None, applist_path=None, profile_manager=None):
+    """Écrit opensteamtool.toml : masque tous les AppID connus côté serveur Steam."""
+    if applist_path:
+        steam_dir = os.path.dirname(os.path.abspath(applist_path))
+    steam_dir = steam_dir or get_steam_directory()
+    toml_path = get_steam_toml_path(steam_dir)
+    appids = collect_server_hidden_games(
+        games,
+        steam_dir=steam_dir,
+        profile_manager=profile_manager,
+    )
+
+    if os.path.isfile(toml_path) and not os.path.isfile(STEAMLUA_TOML_BACKUP_PATH):
+        try:
+            with open(toml_path, "r", encoding="utf-8", errors="ignore") as file_:
+                existing = file_.read()
+            if STEAMLUA_TOML_MARKER not in existing:
+                os.makedirs(STEAM_BACKUP_DIR, exist_ok=True)
+                shutil.copy2(toml_path, STEAMLUA_TOML_BACKUP_PATH)
+                logging.info("Sauvegarde opensteamtool.toml : %s", STEAMLUA_TOML_BACKUP_PATH)
+        except OSError as err:
+            logging.warning("Sauvegarde opensteamtool.toml impossible : %s", err)
+
+    lines = [
+        STEAMLUA_TOML_MARKER,
+        "[presence]",
+        # "spacewar" diffuse le vrai nom du jeu ; "none" laisse Steam servir
+        # un état sans nom, donc rien n'apparaît sur le profil.
+        'display = "none"',
+        "",
+        "[family_share]",
+        "enabled = true",
+        "appids = [{0}]".format(", ".join(appids)),
+    ]
+    with open(toml_path, "w", encoding="utf-8") as file_:
+        file_.write("\n".join(lines) + "\n")
+
+    logging.info(
+        "Config InsaneFamilyPatch écrite dans %s (%d AppID famille)",
+        toml_path,
+        len(appids),
+    )
+
+
+def remove_steam_insane_family_toml(steam_dir=None):
+    """Retire opensteamtool.toml généré et restaure l'original sauvegardé s'il existe."""
+    toml_path = get_steam_toml_path(steam_dir)
+    if os.path.isfile(toml_path):
+        os.remove(toml_path)
+        logging.info("Config InsaneFamilyPatch supprimée : %s", toml_path)
+
+    if os.path.isfile(STEAMLUA_TOML_BACKUP_PATH):
+        shutil.copy2(STEAMLUA_TOML_BACKUP_PATH, toml_path)
+        os.remove(STEAMLUA_TOML_BACKUP_PATH)
+        logging.info("opensteamtool.toml d'origine restauré : %s", toml_path)
+
 
 def parseSteamDB(html):
     p = parser(html, "html.parser")

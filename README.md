@@ -10,10 +10,14 @@ Il prépare l’AppList, gère vos profils (comptes Steam et jeux) et lance Stea
 ## Nouveautés 1.7.4
 
 - **Nouvelle méthode Famille Steam : InsaneFamilyPatch.** `InsaneFamily.dll` et `xinput1_4.dll` sont copiés dans Steam au lancement, à la place de l’ancien `user32.dll`.
+- **AppID masqués côté serveur.** `Steam/opensteamtool.toml` est généré avec `[presence] display = "none"` et `[family_share] enabled = true` + tous les AppID connus (profils, jeux installés et DLC). Le jeu reste visible dans le client Steam, mais rien n'apparaît sur le profil ni côté serveur : les autres membres de la famille peuvent lancer le même jeu en même temps, avec ou sans profil jeu sélectionné.
+- **Noms de jeux corrigés.** Un jeu installé dont le manifeste porte un nom de secours (`appid_431960`) reprend son vrai nom Steam (`Wallpaper Engine`) ; un profil retiré du profil Steam ne revient plus au démarrage.
 - **Les AppID sont maintenant lus par la DLL.** InsaneFamilyPatch ne lit pas `AppList/*.txt` : il lit les fichiers Lua de `Steam/config/lua/`. Stealth Luma génère donc `config/lua/steamluma.lua` avec un `addappid(APPID)` par entrée du profil actif. Sans ce fichier, les AppID n’étaient pas détectés.
 - `AppList/*.txt` reste généré pour compatibilité et pour l’affichage dans l’application.
+- **Succès Steam mis en cache.** Pendant qu'un jeu tourne, Stealth Luma garde en mémoire ses statistiques locales (`Steam/appcache/stats/UserGameStats_<compte>_<appid>.bin`). À la fermeture du jeu, le cache est réécrit avec le vrai AppID pour que Steam envoie les succès débloqués au serveur.
+- **Serveurs online réels.** Les jeux sont lancés avec leur vrai AppID, sans `-onlinefix` ni Spacewar : le mode online utilise les serveurs du vrai jeu, tout en restant masqué côté serveur Steam.
+- **Système de downgrade Steam retiré.** Plus de limite de version, plus de `steam.cfg`, plus de mise à jour forcée vers un ancien client Steam. Steam reste à jour normalement.
 - Le fichier `steamluma.lua` est supprimé à la fermeture, avec les DLL.
-- Lien de downgrade Steam mis à jour vers le snapshot Wayback du 10 septembre 2026.
 
 ---
 
@@ -51,7 +55,7 @@ Via **Paramètres Windows** → Applications, ou `unins000.exe` dans le dossier 
 | **Compte Steam** | Profil lié à un compte enregistré sur la machine (mode Famille). Non supprimable. |
 | **Profil jeu** | Créé via **+ Profil** à partir d’un jeu installé ; charge automatiquement les DLC. |
 
-- Limite de **168 entrées** par profil (AppList)
+- Limite de **1000 entrées** par profil (AppList)
 - **Charger** : importe la configuration (jeu + DLC) du profil correspondant au jeu sélectionné
 - **Ajouter** / **Retirer** : gère les jeux et DLC du profil actif
 
@@ -61,21 +65,24 @@ Au clic sur **Lancer** :
 
 1. Fermeture de Steam si nécessaire
 2. Exécution de `DeleteSteamAppCache.exe`
-3. Génération de l’AppList dans le dossier Steam (`AppList/*.txt`, un AppID par fichier) et du fichier `config/lua/steamluma.lua` pour InsaneFamilyPatch
+3. Génération de l’AppList dans le dossier Steam (`AppList/*.txt`, un AppID par fichier), du fichier `config/lua/steamluma.lua` et de `opensteamtool.toml` pour InsaneFamilyPatch (masquage serveur de tous les AppID connus, même sans profil jeu)
 4. Déploiement de `InsaneFamily.dll` et `xinput1_4.dll` (méthode InsaneFamilyPatch) dans Steam
 5. Relance de Steam en mode furtif
 6. Réduction de l’application dans la zone de notification
 
-À la **fermeture** de Stealth Luma, `InsaneFamily.dll` et `xinput1_4.dll` sont retirés ou restaurés dans Steam, puis Steam est relancé normalement si nécessaire.
+À la **fermeture** de Stealth Luma, `InsaneFamily.dll`, `xinput1_4.dll`, `steamluma.lua` et `opensteamtool.toml` sont retirés ou restaurés dans Steam, puis Steam est relancé normalement si nécessaire.
 
 > Méthode Famille Steam : [InsaneFamilyPatch](https://cs.rin.ru/forum/viewtopic.php?f=41&t=163270). `xinput1_4.dll` charge `InsaneFamily.dll` dans Steam ; les AppID sont lus dans `Steam/config/lua/steamluma.lua`.
 > Fichiers attendus dans GLinject : `DeleteSteamAppCache.exe`, `InsaneFamily.dll`, `xinput1_4.dll`.
 
+### Succès Steam
+
+Pendant une session lancée par Stealth Luma, les fichiers de statistiques Steam du compte actif sont surveillés et gardés en mémoire. Quand le jeu se ferme, Stealth Luma réécrit les statistiques sous le vrai AppID du jeu afin que Steam les envoie au serveur et déverrouille réellement les succès. Ce mécanisme s'applique aux jeux possédés ou partagés par la famille Steam ; les jeux sans licence réelle restent soumis au refus du serveur Valve.
+
 ### Paramètres
 
 - Chemin Steam
-- **Version Steam** affichée + bouton **Restaurer** (`steam.cfg`, mise à jour officielle)
-- Downgrade Steam automatique au premier lancement
+- Bouton **Restaurer** (retire les fichiers furtifs et relance Steam normalement)
 - Vérification des mises à jour au démarrage
 - Interface **bilingue FR / EN**
 

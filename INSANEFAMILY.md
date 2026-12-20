@@ -18,20 +18,41 @@ Mémo pour éviter les erreurs déjà rencontrées sur la méthode Famille Steam
 Il lit :
 
 1. `Steam/config/lua/*.lua` — une ligne `addappid(APPID)` par AppID.
-2. `Steam/opensteamtool.toml` — optionnel (`[family_share] enabled`, `appids`).
+2. `Steam/opensteamtool.toml` — `[presence] display = "none"` et `[family_share] enabled = true` + `appids = [...]`.
 3. La liste des jeux partagés Steam (auto-listée dans les logs).
 
-Stealth Luma écrit donc **deux choses** depuis le profil actif :
+Stealth Luma écrit donc **trois choses** :
 
 - `Steam/AppList/0.txt`, `1.txt`, … (demandé par l'opérateur, inoffensif)
-- `Steam/config/lua/steamluma.lua` (ce que la DLL charge réellement)
+- `Steam/config/lua/steamluma.lua` (ce que la DLL charge réellement, AppID du profil actif)
+- `Steam/opensteamtool.toml` (masque côté serveur **tous les AppID connus** : profils, jeux installés et DLC, même si le profil actif est vide, et lève le verrou famille)
 
-Code : `core.createFiles()` → `core.write_insane_family_lua()`.
-Le Lua est supprimé dans `remove_stealth_files_from_steam()`.
+Le lancement est autorisé même avec un profil jeu vide : le TOML masque quand même la bibliothèque installée et tous les profils. Les jeux utilisent leur vrai AppID (pas de `-onlinefix`, pas de Spacewar), donc les serveurs online sont les vrais serveurs du jeu.
+
+Code : `core.createFiles()` → `core.write_insane_family_lua()`, `core.collect_server_hidden_games()` et `core.write_insane_family_toml()`.
+Le Lua et le TOML sont supprimés dans `remove_stealth_files_from_steam()` ; un `opensteamtool.toml` préexistant est sauvegardé dans `steam_backup/` puis restauré.
+
+## Succès Steam
+
+`core.AchievementCache` + `AchievementCacheThread` (dans `Qt/logic.py`) surveillent les jeux Steam lancés via `psutil` (variables `SteamAppId` / `SteamGameId` ou chemin d'installation). Pour chaque jeu actif, le fichier `Steam/appcache/stats/UserGameStats_<accountid>_<appid>.bin` est lu et gardé en mémoire à chaque changement. À la fermeture du jeu, le dernier état est réécrit sous le vrai AppID du jeu ; Steam effectue ensuite son `CAPIJobStoreUserStats` natif avec ce vrai AppID (visible dans `Steam/logs/stats_log.txt`). Les jeux sans licence réelle (Lua seule) restent refusés côté serveur Valve pour les stats. Le thread est arrêté et vidé à la fermeture de l'application ou lors d'une restauration Steam.
+
+Le système de downgrade Steam a été retiré : plus de `steam.cfg` généré, plus de version imposée. Un ancien `steam.cfg` contenant `BootStrapper...` est supprimé au lancement pour laisser Steam se mettre à jour normalement.
+
+## Pourquoi le bouton Jouer se verrouillait
+
+Par défaut `[family_share] enabled` vaut `false` : la DLL n'omet pas les AppID du profil des rapports `CMsgClientGamesPlayed` envoyés au serveur, qui crée donc un bail de partage et renvoie `LockStatus` / `NotifyRunningApps` / `StopPlaying`. Le TOML généré active le filtre pour chaque AppID du profil :
+
+- `FamilyShare: ... games_played ... removed [ID]` : le serveur ne voit pas le vrai jeu.
+- `FamilySharing: NotifyRunningApps cleared lock [ID]` : l'occupation envoyée par le serveur est effacée.
+- `FamilySharing: LockStatus filtered` / `StopPlaying filtered` : les ordres de verrouillage et d'arrêt sont filtrés.
+
+Avec `[presence] display = "none"`, le vrai nom du jeu n'est pas diffusé aux amis (avec `"spacewar"`, il l'était).
+
+Logs à vérifier : `Steam/opensteamtool/netpacket.log`, `onlinefix.log`, `richpresence.log`.
 
 ## Vérifications
 
-Logs : `Steam/opensteamtool/*.log`
+Logs : `Steam/opensteamtool/*.log`, `Steam/logs/stats_log.txt`, `%LOCALAPPDATA%/GLR_Manager/errors.log`
 
 - Bon signe après lancement :
   - `Processing 1 Lua file change(s)` puis `Lua refresh completed`
@@ -58,6 +79,7 @@ Le Lua se recharge à chaud : écrire `steamluma.lua` pendant que Steam tourne s
 ## Si un AppID n'est pas détecté
 
 1. Vérifier que `Steam/config/lua/steamluma.lua` existe et contient `addappid(<APPID>)`.
-2. Vérifier les logs ci-dessus.
-3. Vérifier que le profil actif contient bien l'AppID (AppList `.txt` sinon).
-4. Si seuls les DLC manquent : la DLL peut aussi les débloquer via l'option de lancement `-dlc` dans `localconfig.vdf` (méthode CN_GreenLumaGUI), pas encore implémentée ici.
+2. Vérifier que `Steam/opensteamtool.toml` existe et contient l'AppID dans `appids = [...]`.
+3. Vérifier les logs ci-dessus.
+4. Vérifier que le profil actif contient bien l'AppID (AppList `.txt` sinon).
+5. Si seuls les DLC manquent : la DLL peut aussi les débloquer via l'option de lancement `-dlc` dans `localconfig.vdf` (méthode CN_GreenLumaGUI), pas encore implémentée ici.

@@ -18,7 +18,6 @@ _STRINGS = {
         "select_game_profile_to_link": "Sélectionnez un profil jeu à inclure au lancement.",
         "all_game_profiles_linked": "Tous les profils jeux sont déjà inclus.",
         "steam_no_launch_entries": "Aucun jeu à lancer. Ajoutez des profils jeux au profil Steam.",
-        "profile_no_entries": "Ce profil ne contient aucun jeu à lancer.",
         "active_games_over_limit": " - dépasse la limite de {0}",
         "active_games_at_limit": " - limite atteinte ({0})",
         "active_games_count": " ({0}/{1})",
@@ -84,9 +83,8 @@ _STRINGS = {
         "steam_reload_done": "{0} profil(s) jeu rechargé(s), {1} entrée(s) au total (max {2}).",
         "steam_reload_partial": "Rechargement partiel : {0} erreur(s) sur {1}.",
         "settings_paths": "Chemins",
-        "settings_steam_version": "Version Steam",
+        "settings_steam_cleanup": "Nettoyage Steam",
         "settings_app": "Application",
-        "steam_version_label": "jeu. 10 sept. 2026",
         "greenluma_not_found": "{0} introuvable",
         "greenluma_install_text": (
             "Les fichiers mode furtif sont absents du dossier GLinject "
@@ -120,7 +118,7 @@ _STRINGS = {
         "all_games_have_profile": "Tous les jeux installés ont déjà un profil.",
         "steam_profile_family_only": (
             "Le profil Steam regroupe les profils jeux pour lancer plusieurs titres "
-            "et DLC en une fois (max 168).\n"
+            "et DLC en une fois (max 1000).\n"
             "Utilisez Recharger les DLC pour réintégrer les jeux retirés, "
             "ou + Profil pour un jeu non détecté."
         ),
@@ -133,23 +131,15 @@ _STRINGS = {
         "entries_skipped": "\n\n{0} entrée(s) ignorée(s) (profil plein, max {1}).",
         "confirm_steam_restore": (
             "Steam va être fermé. Les fichiers mode furtif seront retirés "
-            "(InsaneFamily.dll, xinput1_4.dll, AppList, AppListManager.exe), steam.cfg sera supprimé "
-            "et la dernière version officielle sera téléchargée.\n\n"
-            "Attendez que la fenêtre de mise à jour Steam se ferme toute seule avant de relancer Steam.\n\n"
+            "(InsaneFamily.dll, xinput1_4.dll, AppList, AppListManager.exe, Lua, opensteamtool.toml) "
+            "puis Steam sera relancé normalement.\n\n"
             "Continuer ?"
         ),
         "steam_restore_failed": "Restauration Steam échouée.\n\n{0}",
         "steam_restore_ok": (
-            "Restauration lancée.\n\n"
+            "Restauration terminée.\n\n"
             "• Fichiers mode furtif retirés (InsaneFamily.dll, xinput1_4.dll, AppList, AppListManager.exe).\n"
-            "• steam.cfg a été supprimé.\n"
-            "• Attendez que la fenêtre de mise à jour Steam se ferme toute seule.\n"
-            "• Relancez ensuite Steam normalement."
-        ),
-        "steam_downgrade_required": (
-            "Steam n'est pas sur la version cible.\n\n"
-            "La mise à jour est en cours (steam.cfg + version {0}).\n"
-            "Attendez la fin de la mise à jour Steam avant de lancer."
+            "• Steam relancé normalement."
         ),
         "no_steam_account": "Aucun compte Steam sélectionné.",
         "profile_too_many_entries": (
@@ -187,7 +177,6 @@ _STRINGS = {
         "select_game_profile_to_link": "Select a game profile to include in the launch.",
         "all_game_profiles_linked": "All game profiles are already included.",
         "steam_no_launch_entries": "Nothing to launch. Add game profiles to the Steam profile.",
-        "profile_no_entries": "This profile has no games to launch.",
         "active_games_over_limit": " - exceeds limit of {0}",
         "active_games_at_limit": " - limit reached ({0})",
         "active_games_count": " ({0}/{1})",
@@ -253,9 +242,8 @@ _STRINGS = {
         "steam_reload_done": "{0} game profile(s) reloaded, {1} total entries (max {2}).",
         "steam_reload_partial": "Partial reload: {0} error(s) out of {1}.",
         "settings_paths": "Paths",
-        "settings_steam_version": "Steam version",
+        "settings_steam_cleanup": "Steam cleanup",
         "settings_app": "Application",
-        "steam_version_label": "Thu. Sep 10, 2026",
         "greenluma_not_found": "{0} not found",
         "greenluma_install_text": (
             "Stealth mode files are missing from the GLinject folder "
@@ -288,7 +276,7 @@ _STRINGS = {
         "all_games_have_profile": "All installed games already have a profile.",
         "steam_profile_family_only": (
             "The Steam profile groups game profiles to launch multiple titles "
-            "and DLC at once (max 168).\n"
+            "and DLC at once (max 1000).\n"
             "Use Reload DLC to re-include removed games, "
             "or + Profile for an undetected game."
         ),
@@ -301,23 +289,15 @@ _STRINGS = {
         "entries_skipped": "\n\n{0} entry/entries skipped (profile full, max {1}).",
         "confirm_steam_restore": (
             "Steam will be closed. Stealth mode files will be removed "
-            "(InsaneFamily.dll, xinput1_4.dll, AppList, AppListManager.exe), steam.cfg will be removed "
-            "and the latest official version will be downloaded.\n\n"
-            "Wait for the Steam update window to close on its own before relaunching Steam.\n\n"
+            "(InsaneFamily.dll, xinput1_4.dll, AppList, AppListManager.exe, Lua, opensteamtool.toml) "
+            "then Steam will be relaunched normally.\n\n"
             "Continue?"
         ),
         "steam_restore_failed": "Steam restore failed.\n\n{0}",
         "steam_restore_ok": (
-            "Restore started.\n\n"
+            "Restore complete.\n\n"
             "• Stealth mode files removed (InsaneFamily.dll, xinput1_4.dll, AppList, AppListManager.exe).\n"
-            "• steam.cfg has been removed.\n"
-            "• Wait for the Steam update window to close on its own.\n"
-            "• Then launch Steam normally."
-        ),
-        "steam_downgrade_required": (
-            "Steam is not on the target version.\n\n"
-            "Update in progress (steam.cfg + version {0}).\n"
-            "Wait for the Steam update to finish before launching."
+            "• Steam relaunched normally."
         ),
         "no_steam_account": "No Steam account selected.",
         "profile_too_many_entries": (
