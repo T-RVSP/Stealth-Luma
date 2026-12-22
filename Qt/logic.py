@@ -1051,7 +1051,12 @@ class MainWindow(QMainWindow):
             entry.setData(Qt.ForegroundRole, QColor(Colors.ACCENT))
             font.setBold(True)
             entry.setFont(font)
-            entry.setToolTip(i18n.tr("onlinefix_badge_tooltip"))
+            tooltip_key = (
+                "onlinefix_badge_tooltip_realappid"
+                if core.is_realappid_enabled(appid)
+                else "onlinefix_badge_tooltip"
+            )
+            entry.setToolTip(i18n.tr(tooltip_key))
             return
         entry.setIcon(QIcon())
         entry.setData(Qt.ForegroundRole, None)
@@ -1072,9 +1077,21 @@ class MainWindow(QMainWindow):
         action = menu.addAction(
             i18n.tr("onlinefix_disable" if enabled else "onlinefix_enable")
         )
-        if menu.exec_(list_.viewport().mapToGlobal(pos)) != action:
+        realappid_action = None
+        if enabled:
+            realappid_enabled = core.is_realappid_enabled(appid)
+            realappid_action = menu.addAction(
+                i18n.tr("realappid_disable" if realappid_enabled else "realappid_enable")
+            )
+        chosen = menu.exec_(list_.viewport().mapToGlobal(pos))
+        if chosen is None:
             return
-        core.set_onlinefix_enabled(appid, not enabled)
+        if chosen == action:
+            core.set_onlinefix_enabled(appid, not enabled)
+        elif realappid_action is not None and chosen == realappid_action:
+            core.set_realappid_enabled(appid, not realappid_enabled)
+        else:
+            return
         self._apply_onlinefix_marker(entry)
         if not core.sync_onlinefix_launch_options():
             logging.warning("Option -onlinefix non appliquée maintenant dans localconfig.vdf")
@@ -1300,6 +1317,7 @@ class MainWindow(QMainWindow):
         try:
             self._stop_achievement_cache()
             core.sync_onlinefix_launch_options()
+            core.apply_onlinefix_games()
             core.purge_steam_app_cache()
             core.createFiles(launch_games, profile_manager=profile_manager)
             core.deploy_stealth_files_to_steam(glinject_path=gl_path)

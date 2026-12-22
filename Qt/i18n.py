@@ -165,7 +165,10 @@ _STRINGS = {
         "dlc_suffix": " [DLC]",
         "onlinefix_enable": "Activer Spacewar -onlinefix",
         "onlinefix_disable": "Désactiver Spacewar -onlinefix",
-        "onlinefix_badge_tooltip": "Spacewar -onlinefix activé (-onlinefix -realappid) — clic droit pour désactiver",
+        "onlinefix_badge_tooltip": "En ligne activé (-onlinefix 480 + proxy EOS + fichiers OnlineFix) — clic droit pour désactiver",
+        "onlinefix_badge_tooltip_realappid": "En ligne activé (-onlinefix -realappid + proxy EOS + fichiers OnlineFix) — clic droit pour désactiver",
+        "realappid_enable": "Ajouter -realappid (erreur 86 au lancement)",
+        "realappid_disable": "Retirer -realappid",
     },
     "en": {
         "developed_by": "Developed by ShyninG",
@@ -325,7 +328,10 @@ _STRINGS = {
         "dlc_suffix": " [DLC]",
         "onlinefix_enable": "Enable Spacewar -onlinefix",
         "onlinefix_disable": "Disable Spacewar -onlinefix",
-        "onlinefix_badge_tooltip": "Spacewar -onlinefix enabled (-onlinefix -realappid) — right-click to disable",
+        "onlinefix_badge_tooltip": "Online enabled (-onlinefix 480 + EOS proxy + OnlineFix files) — right-click to disable",
+        "onlinefix_badge_tooltip_realappid": "Online enabled (-onlinefix -realappid + EOS proxy + OnlineFix files) — right-click to disable",
+        "realappid_enable": "Add -realappid (error 86 at launch)",
+        "realappid_disable": "Remove -realappid",
     },
 }
 

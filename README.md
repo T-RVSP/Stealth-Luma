@@ -9,6 +9,7 @@ Il prépare l’AppList, gère vos profils (comptes Steam et jeux) et lance Stea
 
 ## Nouveautés 1.7.8
 
+- **Mode en ligne Windows (méthode Linux).** En plus de `-onlinefix` (Spacewar 480), Stealth Luma applique le proxy EOS (`GLinject/EosProxy/EOSSDK-Win64-Shipping.dll`, original renommé `.yes`) et les fichiers `GLinject/OnlineFix/<APPID>/` au dossier du jeu. Les jeux `-onlinefix` sont exclus du filtre `[family_share]` de `opensteamtool.toml`. La désactivation restaure les originaux.
 - **`DeleteSteamAppCache.exe` retiré.** Stealth Luma supprime lui-même `appcache/packageinfo.vdf` et `appcache/appinfo.vdf` avant le lancement, comme le faisait l’exécutable : plus de fichier externe (faux positif antivirus).
 - **Spacewar `-onlinefix` par jeu (option).** Clic droit sur un jeu dans la liste (profil jeu ou profil compte Steam) pour activer ou désactiver `-onlinefix`. L’option est ajoutée avec `-realappid` (`-onlinefix -realappid`) ou retirée dans les options de lancement Steam (`userdata/<compte>/config/localconfig.vdf`). `-realappid` évite l’erreur 86 des jeux qui refusent l’AppID Spacewar 480 au démarrage. Un jeu activé porte un badge vert (pastille verte + nom en vert gras). Par défaut, rien n’est activé : les jeux gardent leur vrai AppID.
 
@@ -57,7 +58,7 @@ Via **Paramètres Windows** → Applications, ou `unins000.exe` dans le dossier 
 Au clic sur **Lancer** :
 
 1. Fermeture de Steam si nécessaire
-2. Application des options `-onlinefix -realappid` dans `localconfig.vdf` (jeux marqués uniquement)
+2. Application de l’option `-onlinefix` dans `localconfig.vdf` (jeux marqués uniquement)
 3. Suppression du cache Steam (`appcache/packageinfo.vdf` et `appcache/appinfo.vdf`)
 4. Génération de l’AppList dans le dossier Steam (`AppList/*.txt`, un AppID par fichier), du fichier `config/lua/steamluma.lua` et de `opensteamtool.toml` pour InsaneFamilyPatch (masquage serveur de tous les AppID connus, même sans profil jeu)
 5. Déploiement de `InsaneFamily.dll` et `xinput1_4.dll` (méthode InsaneFamilyPatch) dans Steam
@@ -67,13 +68,22 @@ Au clic sur **Lancer** :
 À la **fermeture** de Stealth Luma, `InsaneFamily.dll`, `xinput1_4.dll`, `steamluma.lua` et `opensteamtool.toml` sont retirés ou restaurés dans Steam, puis Steam est relancé normalement si nécessaire.
 
 > Méthode Famille Steam : [InsaneFamilyPatch](https://cs.rin.ru/forum/viewtopic.php?f=41&t=163270). `xinput1_4.dll` charge `InsaneFamily.dll` dans Steam ; les AppID sont lus dans `Steam/config/lua/steamluma.lua`.
-> Fichiers attendus dans GLinject : `InsaneFamily.dll`, `xinput1_4.dll`.
+> Fichiers attendus dans GLinject : `InsaneFamily.dll`, `xinput1_4.dll`. Proxy EOS : `GLinject/EosProxy/EOSSDK-Win64-Shipping.dll`. Fichiers en ligne par jeu (optionnel) : `GLinject/OnlineFix/<APPID>/`.
 
 ### Spacewar `-onlinefix`
 
-Dans la liste des jeux d’un profil jeu ou dans la liste des profils jeux liés d’un profil compte Steam, un clic droit sur un jeu propose **Activer Spacewar -onlinefix** ou **Désactiver Spacewar -onlinefix**. L’action écrit `-onlinefix -realappid` dans `LaunchOptions` de l’AppID dans `Steam/userdata/<compte>/config/localconfig.vdf`, ou retire les deux options. Un jeu activé est repéré par une pastille verte et un nom en vert gras.
+Dans la liste des jeux d’un profil jeu ou dans la liste des profils jeux liés d’un profil compte Steam, un clic droit sur un jeu propose **Activer Spacewar -onlinefix** ou **Désactiver Spacewar -onlinefix**. L’action écrit `-onlinefix` dans `LaunchOptions` de l’AppID dans `Steam/userdata/<compte>/config/localconfig.vdf`, ou retire l’option. Un jeu activé est repéré par une pastille verte et un nom en vert gras.
 
-`-realappid` demande à InsaneFamilyPatch de renvoyer le vrai AppID du jeu au lieu de 480 : sans lui, certains jeux s’arrêtent au lancement avec l’erreur 86. Si un jeu ne se connecte plus en ligne avec `-realappid`, l’option peut être retirée à la main dans les propriétés Steam du jeu.
+`-onlinefix` remplace l’AppID du jeu par 480 (Spacewar) pour le réseau : Steam accepte les lobbys et le P2P. En plus de `-onlinefix`, Stealth Luma applique au jeu deux portes en ligne, comme la version Linux :
+
+- **Proxy EOS** : si le dossier du jeu contient `EOSSDK-Win64-Shipping.dll`, l’original est renommé `.yes` et remplacé par le proxy embarqué (`GLinject/EosProxy/EOSSDK-Win64-Shipping.dll`, eos-proxy v1.0.0). Le login EOS passe en device-id, ce qui débloque les jeux en ligne sur Epic Online Services (Dragon Ball, etc.). Le fichier `epic_proxy.log` est écrit par le proxy à côté de l’exécutable.
+- **Fichiers OnlineFix du jeu** : si `GLinject/OnlineFix/<APPID>/` contient des fichiers (DLL, ini du fix en ligne du jeu), ils sont copiés dans le dossier du jeu en gardant l’arborescence ; l’original est sauvegardé dans `%LOCALAPPDATA%/GLR_Manager/onlinefix_backup/<APPID>/`.
+
+Le proxy EOS et les fichiers sont appliqués au clic droit (activation) et réappliqués à chaque lancement. La désactivation restaure les originaux. Un jeu sans SDK EOS et sans dossier `OnlineFix/<APPID>` garde `-onlinefix` seul et ne se connecte que s’il utilise les lobbys Steam.
+
+Un jeu branché sur EOS, des serveurs dédiés ou un réseau tiers ne se connecte pas avec `-onlinefix` seul : il faut le proxy EOS (automatique si le SDK est présent) ou le patch en ligne du jeu. Les jeux en mode en ligne sont retirés de la liste `[family_share] appids` de `opensteamtool.toml` pour que le filtre famille ne coupe pas leurs paquets réseau.
+
+Sur un jeu déjà activé, le clic droit propose **Ajouter -realappid** ou **Retirer -realappid**. `-realappid` demande à InsaneFamilyPatch de renvoyer le vrai AppID du jeu au lieu de 480 : il faut l’ajouter pour les jeux qui s’arrêtent au lancement avec l’erreur 86. Ne pas l’activer pour les jeux qui se connectent : le vrai AppID n’est pas possédé et la connexion en ligne échoue.
 
 Steam lit les options de lancement au démarrage : la synchronisation est refaite juste après la fermeture de Steam, avant le lancement furtif. Si Steam est ouvert pendant le clic droit, l’option est appliquée au lancement suivant.
 

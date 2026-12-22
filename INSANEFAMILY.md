@@ -47,6 +47,17 @@ Par défaut `[family_share] enabled` vaut `false` : la DLL n'omet pas les AppID 
 
 Avec `[presence] display = "none"`, le vrai nom du jeu n'est pas diffusé aux amis (avec `"spacewar"`, il l'était).
 
+## Mode en ligne Windows (même méthode que Linux)
+
+Le toggle `-onlinefix` applique désormais les portes en ligne de la version Linux :
+
+- **480 (Spacewar)** : `-onlinefix` dans `localconfig.vdf` (InsaneFamily spoof l'AppID réseau en 480).
+- **Proxy EOS** : `GLinject/EosProxy/EOSSDK-Win64-Shipping.dll` (eos-proxy v1.0.0, SHA-256 `00e0f034af8ba3ca53cc1a1d046d8f92c0c58cb90e252253d286ef8ce0d23916`) est copié sur chaque `EOSSDK-Win64-Shipping.dll` du dossier du jeu (original renommé `.yes`). Le login EOS passe en device-id : les jeux EOS (Dragon Ball, etc.) se connectent.
+- **Fichiers OnlineFix du jeu** : `GLinject/OnlineFix/<APPID>/` est copié dans le dossier du jeu (arborescence conservée), avec sauvegarde des originaux dans `onlinefix_backup/<APPID>/`. C'est la porte équivalente à un fix en ligne complet (OnlineFix64, winmm, etc.).
+
+Les jeux `-onlinefix` sont exclus de `[family_share] appids` dans `opensteamtool.toml` pour que le filtre famille ne touche pas leurs rapports `CMsgClientGamesPlayed`. État suivi dans `%LOCALAPPDATA%/GLR_Manager/onlinefix_installed.json` ; la désactivation restaure les `.yes` et les fichiers sauvegardés.
+Code : `core.enable_onlinefix_for_game()`, `core.disable_onlinefix_for_game()`, `core.apply_onlinefix_games()` (appelé dans `run_GreenLuma`).
+
 Logs à vérifier : `Steam/opensteamtool/netpacket.log`, `onlinefix.log`, `richpresence.log`.
 
 ## Vérifications

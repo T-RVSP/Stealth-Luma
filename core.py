@@ -83,6 +83,13 @@ STEAMLUA_TOML_NAME = "opensteamtool.toml"
 STEAMLUA_TOML_MARKER = "# Genere par Stealth Luma : configuration InsaneFamilyPatch"
 STEAMLUA_TOML_BACKUP_PATH = os.path.join(STEAM_BACKUP_DIR, "opensteamtool.toml.bak")
 APPLIST_MAX_ENTRIES = 1000
+EOS_PROXY_SUBDIR = "EosProxy"
+EOS_PROXY_DLL_NAME = "EOSSDK-Win64-Shipping.dll"
+EOS_PROXY_BACKUP_SUFFIX = ".yes"
+EOS_PROXY_SHA256 = "00e0f034af8ba3ca53cc1a1d046d8f92c0c58cb90e252253d286ef8ce0d23916"
+ONLINEFIX_FILES_DIR_NAME = "OnlineFix"
+ONLINEFIX_BACKUP_DIR = os.path.join(BASE_PATH, "onlinefix_backup")
+ONLINEFIX_MARKER_PATH = os.path.join(BASE_PATH, "onlinefix_installed.json")
 
 
 def get_app_directory():
@@ -359,9 +366,10 @@ class ProfileManager:
             os.remove(filepath)
 
 class Config:
-    def __init__(self, steam_path="", greenluma_path="", no_hook=False, version=CURRENT_VERSION, last_profile="default", check_update=True, use_steamdb=False, manager_msg=False, language="fr", onlinefix_appids=None):
+    def __init__(self, steam_path="", greenluma_path="", no_hook=False, version=CURRENT_VERSION, last_profile="default", check_update=True, use_steamdb=False, manager_msg=False, language="fr", onlinefix_appids=None, realappid_appids=None):
         self.steam_path = steam_path
         self.onlinefix_appids = [str(appid) for appid in (onlinefix_appids or [])]
+        self.realappid_appids = [str(appid) for appid in (realappid_appids or [])]
         self.greenluma_path = greenluma_path
         self.no_hook = no_hook
         self.version = version
@@ -1361,37 +1369,269 @@ def purge_steam_app_cache(steam_dir=None):
     return removed
 
 ONLINEFIX_OPTION = "-onlinefix"
-# -realappid fait répondre le vrai AppID quand le jeu le demande : sans lui,
-# certains jeux lancés en Spacewar 480 s'arrêtent au démarrage (erreur 86).
+# -realappid n'est pas appliqué par défaut : dès que les sockets réseau du jeu
+# s'activent, il fait répondre le vrai AppID (non possédé) et les lobbys
+# Spacewar 480 échouent. Il ne sert qu'aux jeux qui s'arrêtent au lancement
+# avec l'erreur 86 quand -onlinefix est seul.
 ONLINEFIX_REALAPPID_OPTION = "-realappid"
 ONLINEFIX_LAUNCH_OPTIONS = (ONLINEFIX_OPTION, ONLINEFIX_REALAPPID_OPTION)
 VDF_APPS_PATH = ("UserLocalConfigStore", "Software", "Valve", "Steam", "apps")
 
 
-def get_onlinefix_appids():
-    raw = getattr(config, "onlinefix_appids", []) or []
+def _get_appid_list(attr):
+    raw = getattr(config, attr, []) or []
     return [str(appid).strip() for appid in raw if str(appid).strip()]
+
+
+def get_onlinefix_appids():
+    return _get_appid_list("onlinefix_appids")
+
+
+def get_realappid_appids():
+    return _get_appid_list("realappid_appids")
 
 
 def is_onlinefix_enabled(appid):
     return str(appid).strip() in get_onlinefix_appids()
 
 
-def set_onlinefix_enabled(appid, enabled):
+def is_realappid_enabled(appid):
+    return str(appid).strip() in get_realappid_appids()
+
+
+def _update_appid_list(attr, appid, enabled):
     appid = str(appid).strip()
-    if not appid.isdigit():
-        return False
     with get_config() as cfg:
         values = [
             str(value).strip()
-            for value in (getattr(cfg, "onlinefix_appids", []) or [])
+            for value in (getattr(cfg, attr, []) or [])
             if str(value).strip()
         ]
         if enabled and appid not in values:
             values.append(appid)
         elif not enabled and appid in values:
             values.remove(appid)
-        cfg.onlinefix_appids = values
+        setattr(cfg, attr, values)
+
+
+def set_onlinefix_enabled(appid, enabled):
+    appid = str(appid).strip()
+    if not appid.isdigit():
+        return False
+    _update_appid_list("onlinefix_appids", appid, enabled)
+    if enabled:
+        enable_onlinefix_for_game(appid)
+    else:
+        _update_appid_list("realappid_appids", appid, False)
+        disable_onlinefix_for_game(appid)
+    return enabled
+
+
+def _file_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as file_:
+        for chunk in iter(lambda: file_.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def get_eos_proxy_source_path():
+    """Proxy EOS embarqué (EOSSDK-Win64-Shipping.dll) ou déposé dans GLinject/EosProxy."""
+    candidates = []
+    bundled = get_bundled_glinject_directory()
+    if bundled:
+        candidates.append(os.path.join(bundled, EOS_PROXY_SUBDIR, EOS_PROXY_DLL_NAME))
+    candidates.append(os.path.join(get_glinject_path(), EOS_PROXY_SUBDIR, EOS_PROXY_DLL_NAME))
+    candidates.append(os.path.join(get_glinject_path(), EOS_PROXY_DLL_NAME))
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    return ""
+
+
+def get_game_install_dir(appid, steam_dir=None):
+    target = steam_dir or (config.steam_path if config else "")
+    return _get_installed_app_install_dirs(target).get(str(appid).strip(), "")
+
+
+def find_eos_sdk_dlls(game_dir, max_depth=8):
+    """Tous les EOSSDK-Win64-Shipping.dll du dossier du jeu (racine et sous-dossiers)."""
+    matches = []
+    root = os.path.abspath(game_dir)
+    if not root or not os.path.isdir(root):
+        return matches
+    for current, dirs, files in os.walk(root):
+        depth = 0 if current == root else os.path.relpath(current, root).count(os.sep) + 1
+        if depth >= max_depth:
+            dirs[:] = []
+        if EOS_PROXY_DLL_NAME in files:
+            matches.append(os.path.join(current, EOS_PROXY_DLL_NAME))
+    return matches
+
+
+def _load_onlinefix_marker():
+    if not os.path.isfile(ONLINEFIX_MARKER_PATH):
+        return {}
+    try:
+        with open(ONLINEFIX_MARKER_PATH, "r", encoding="utf-8") as file_:
+            data = json.load(file_)
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _save_onlinefix_marker(marker):
+    os.makedirs(BASE_PATH, exist_ok=True)
+    with open(ONLINEFIX_MARKER_PATH, "w", encoding="utf-8") as file_:
+        json.dump(marker, file_, indent=4)
+
+
+def get_onlinefix_files_source_dir(appid):
+    """Fichiers du fix en ligne du jeu : GLinject/OnlineFix/<appid>/ (DLL, ini, etc.)."""
+    return os.path.join(get_glinject_path(), ONLINEFIX_FILES_DIR_NAME, str(appid).strip())
+
+
+def enable_onlinefix_for_game(appid, steam_dir=None):
+    """Applique les portes en ligne Windows : proxy EOS + fichiers OnlineFix du jeu.
+
+    Le 480 (Spacewar) est appliqué par -onlinefix dans localconfig.vdf. Le proxy EOS
+    remplace EOSSDK-Win64-Shipping.dll (original renommé .yes) et force le login
+    device-id ; les fichiers de GLinject/OnlineFix/<appid>/ sont copiés dans le jeu
+    (sauvegarde de l'original avant écrasement).
+    """
+    appid = str(appid).strip()
+    if not appid.isdigit():
+        return False
+    game_dir = get_game_install_dir(appid, steam_dir)
+    if not game_dir or not os.path.isdir(game_dir):
+        logging.info("Online fix %s : dossier du jeu introuvable", appid)
+        return False
+
+    marker = _load_onlinefix_marker()
+    entry = marker.get(appid) or {"game_dir": game_dir, "eos": [], "files": []}
+    entry["game_dir"] = game_dir
+    entry.setdefault("eos", [])
+    entry.setdefault("files", [])
+
+    proxy_src = get_eos_proxy_source_path()
+    proxy_ok = False
+    if proxy_src:
+        try:
+            proxy_ok = _file_sha256(proxy_src) == EOS_PROXY_SHA256
+        except OSError as err:
+            logging.warning("Lecture proxy EOS impossible : %s", err)
+        if not proxy_ok:
+            logging.warning("Proxy EOS ignoré (hash inattendu) : %s", proxy_src)
+
+    if proxy_ok:
+        for dll in find_eos_sdk_dlls(game_dir):
+            try:
+                if _file_sha256(dll) == EOS_PROXY_SHA256:
+                    if dll not in entry["eos"]:
+                        entry["eos"].append(dll)
+                    continue
+                backup = dll + EOS_PROXY_BACKUP_SUFFIX
+                shutil.copy2(dll, backup)
+                shutil.copy2(proxy_src, dll)
+            except OSError as err:
+                logging.warning("Installation proxy EOS impossible (%s) : %s", dll, err)
+                continue
+            if dll not in entry["eos"]:
+                entry["eos"].append(dll)
+            logging.info("Proxy EOS installé : %s", dll)
+
+    files_src_dir = get_onlinefix_files_source_dir(appid)
+    if os.path.isdir(files_src_dir):
+        known_paths = {rec["path"] for rec in entry["files"]}
+        for current, _dirs, files in os.walk(files_src_dir):
+            for name in files:
+                src = os.path.join(current, name)
+                rel = os.path.relpath(src, files_src_dir)
+                dst = os.path.join(game_dir, rel)
+                backup = os.path.join(ONLINEFIX_BACKUP_DIR, appid, rel)
+                try:
+                    existed = os.path.isfile(dst)
+                    if existed and _file_sha256(src) == _file_sha256(dst):
+                        continue
+                    if existed:
+                        os.makedirs(os.path.dirname(backup), exist_ok=True)
+                        shutil.copy2(dst, backup)
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    shutil.copy2(src, dst)
+                    if dst in known_paths:
+                        for rec in entry["files"]:
+                            if rec["path"] == dst:
+                                rec["backup"] = backup if existed else ""
+                                rec["had_original"] = existed
+                                break
+                    else:
+                        entry["files"].append(
+                            {"path": dst, "backup": backup if existed else "", "had_original": existed}
+                        )
+                        known_paths.add(dst)
+                    logging.info("Online fix : %s copié vers %s", name, dst)
+                except OSError as err:
+                    logging.warning("Copie online fix impossible (%s) : %s", dst, err)
+
+    if entry["eos"] or entry["files"]:
+        marker[appid] = entry
+        _save_onlinefix_marker(marker)
+        return True
+    return False
+
+
+def disable_onlinefix_for_game(appid, steam_dir=None):
+    """Retire le proxy EOS et les fichiers OnlineFix installés pour ce jeu."""
+    appid = str(appid).strip()
+    marker = _load_onlinefix_marker()
+    entry = marker.get(appid)
+    if not entry:
+        return False
+
+    for dll in entry.get("eos", []):
+        backup = dll + EOS_PROXY_BACKUP_SUFFIX
+        try:
+            if os.path.isfile(backup):
+                shutil.copy2(backup, dll)
+                os.remove(backup)
+                logging.info("Proxy EOS retiré (original restauré) : %s", dll)
+        except OSError as err:
+            logging.warning("Restauration proxy EOS impossible (%s) : %s", dll, err)
+
+    for rec in reversed(entry.get("files", [])):
+        dst = rec.get("path", "")
+        backup = rec.get("backup", "")
+        try:
+            if backup and os.path.isfile(backup):
+                shutil.copy2(backup, dst)
+            elif not rec.get("had_original") and os.path.isfile(dst):
+                os.remove(dst)
+        except OSError as err:
+            logging.warning("Restauration online fix impossible (%s) : %s", dst, err)
+
+    backup_root = os.path.join(ONLINEFIX_BACKUP_DIR, appid)
+    if os.path.isdir(backup_root):
+        shutil.rmtree(backup_root, ignore_errors=True)
+
+    marker.pop(appid, None)
+    _save_onlinefix_marker(marker)
+    return True
+
+
+def apply_onlinefix_games():
+    """Réapplique proxy EOS et fichiers OnlineFix pour tous les jeux -onlinefix actifs."""
+    applied = []
+    for appid in get_onlinefix_appids():
+        if enable_onlinefix_for_game(appid):
+            applied.append(appid)
+    return applied
+
+
+def set_realappid_enabled(appid, enabled):
+    appid = str(appid).strip()
+    if not appid.isdigit():
+        return False
+    _update_appid_list("realappid_appids", appid, enabled)
     return enabled
 
 
@@ -1572,7 +1812,7 @@ def _set_launch_option_in_text(text, appid, option, enabled):
 
 
 def sync_onlinefix_launch_options(steam_dir=None, account_id=""):
-    """Applique -onlinefix -realappid aux AppID activés et les retire des autres."""
+    """Applique -onlinefix aux AppID activés, -realappid à ceux qui le demandent."""
     target_dir = steam_dir or get_steam_directory()
     path = get_steam_localconfig_path(target_dir, account_id)
     if not path or not os.path.isfile(path):
@@ -1586,13 +1826,14 @@ def sync_onlinefix_launch_options(steam_dir=None, account_id=""):
         return False
 
     enabled = set(get_onlinefix_appids())
+    realappid = set(get_realappid_appids())
     tokens = _vdf_tokens(text)
     apps = _vdf_find_block(tokens, VDF_APPS_PATH) if tokens else None
     if apps is None:
         logging.warning("Bloc apps introuvable dans %s", path)
         return False
 
-    app_ids = set(enabled)
+    app_ids = set(enabled) | set(realappid)
     entries = _vdf_entries(tokens, apps[0] + 1, apps[1]) or []
     for entry in entries:
         if "block" not in entry or not entry["key"].isdigit():
@@ -1608,10 +1849,15 @@ def sync_onlinefix_launch_options(steam_dir=None, account_id=""):
 
     new_text = text
     for appid in sorted(app_ids):
-        for option in ONLINEFIX_LAUNCH_OPTIONS:
-            new_text, _changed = _set_launch_option_in_text(
-                new_text, appid, option, appid in enabled
-            )
+        new_text, _changed = _set_launch_option_in_text(
+            new_text, appid, ONLINEFIX_OPTION, appid in enabled
+        )
+        new_text, _changed = _set_launch_option_in_text(
+            new_text,
+            appid,
+            ONLINEFIX_REALAPPID_OPTION,
+            appid in enabled and appid in realappid,
+        )
     if new_text == text:
         logging.info("Options -onlinefix déjà à jour (%d activé(s))", len(enabled))
         return True
@@ -2601,7 +2847,14 @@ def collect_server_hidden_games(games=None, steam_dir=None, profile_manager=None
             if not _should_skip_steam_app(appid, name):
                 collected.append(str(appid))
 
-    return _format_toml_appids(collected)
+    # Les jeux en mode en ligne doivent rester hors du filtre famille : la DLL
+    # les renvoie au serveur en AppID 480 (Spacewar), le filtre ne doit pas
+    # toucher leurs rapports CMsgClientGamesPlayed.
+    onlinefix = set(get_onlinefix_appids())
+    return [
+        appid for appid in _format_toml_appids(collected)
+        if appid not in onlinefix
+    ]
 
 
 def write_insane_family_toml(games, steam_dir=None, applist_path=None, profile_manager=None):
