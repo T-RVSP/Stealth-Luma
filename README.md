@@ -10,15 +10,7 @@ Il prépare l’AppList, gère vos profils (comptes Steam et jeux) et lance Stea
 ## Nouveautés 1.7.8
 
 - **`DeleteSteamAppCache.exe` retiré.** Stealth Luma supprime lui-même `appcache/packageinfo.vdf` et `appcache/appinfo.vdf` avant le lancement, comme le faisait l’exécutable : plus de fichier externe (faux positif antivirus).
-- **Nouvelle méthode Famille Steam : InsaneFamilyPatch.** `InsaneFamily.dll` et `xinput1_4.dll` sont copiés dans Steam au lancement, à la place de l’ancien `user32.dll`.
-- **AppID masqués côté serveur.** `Steam/opensteamtool.toml` est généré avec `[presence] display = "none"` et `[family_share] enabled = true` + tous les AppID connus (profils, jeux installés et DLC). Le jeu reste visible dans le client Steam, mais rien n'apparaît sur le profil ni côté serveur : les autres membres de la famille peuvent lancer le même jeu en même temps, avec ou sans profil jeu sélectionné.
-- **Noms de jeux corrigés.** Un jeu installé dont le manifeste porte un nom de secours (`appid_431960`) reprend son vrai nom Steam (`Wallpaper Engine`) ; un profil retiré du profil Steam ne revient plus au démarrage.
-- **Les AppID sont maintenant lus par la DLL.** InsaneFamilyPatch ne lit pas `AppList/*.txt` : il lit les fichiers Lua de `Steam/config/lua/`. Stealth Luma génère donc `config/lua/steamluma.lua` avec un `addappid(APPID)` par entrée du profil actif. Sans ce fichier, les AppID n’étaient pas détectés.
-- `AppList/*.txt` reste généré pour compatibilité et pour l’affichage dans l’application.
-- **Succès Steam mis en cache.** Pendant qu'un jeu tourne, Stealth Luma garde en mémoire ses statistiques locales (`Steam/appcache/stats/UserGameStats_<compte>_<appid>.bin`). À la fermeture du jeu, le cache est réécrit avec le vrai AppID pour que Steam envoie les succès débloqués au serveur.
 - **Spacewar `-onlinefix` par jeu (option).** Clic droit sur un jeu dans la liste (profil jeu ou profil compte Steam) pour activer ou désactiver `-onlinefix`. L’option est ajoutée avec `-realappid` (`-onlinefix -realappid`) ou retirée dans les options de lancement Steam (`userdata/<compte>/config/localconfig.vdf`). `-realappid` évite l’erreur 86 des jeux qui refusent l’AppID Spacewar 480 au démarrage. Un jeu activé porte un badge vert (pastille verte + nom en vert gras). Par défaut, rien n’est activé : les jeux gardent leur vrai AppID.
-- **Système de downgrade Steam retiré.** Plus de limite de version, plus de `steam.cfg`, plus de mise à jour forcée vers un ancien client Steam. Steam reste à jour normalement.
-- Le fichier `steamluma.lua` est supprimé à la fermeture, avec les DLL.
 
 ---
 
