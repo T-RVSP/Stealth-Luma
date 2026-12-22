@@ -76,7 +76,7 @@ Dans la liste des jeux d’un profil jeu ou dans la liste des profils jeux liés
 
 `-onlinefix` remplace l’AppID du jeu par 480 (Spacewar) pour le réseau : Steam accepte les lobbys et le P2P. En plus de `-onlinefix`, Stealth Luma applique au jeu deux portes en ligne, comme la version Linux :
 
-- **Proxy EOS** : si le dossier du jeu contient `EOSSDK-Win64-Shipping.dll`, l’original est renommé `.yes` et remplacé par le proxy embarqué (`GLinject/EosProxy/EOSSDK-Win64-Shipping.dll`, eos-proxy v1.0.0). Le login EOS passe en device-id, ce qui débloque les jeux en ligne sur Epic Online Services (Dragon Ball, etc.). Le fichier `epic_proxy.log` est écrit par le proxy à côté de l’exécutable.
+- **Proxy EOS** : si le dossier du jeu contient `EOSSDK-Win64-Shipping.dll`, l’original est renommé `.yes` et remplacé par le proxy embarqué (`GLinject/EosProxy/EOSSDK-Win64-Shipping.dll`, eos-proxy v1.0.0 avec table d’exports complétée pour DBXV2, 680 exports). Le login EOS passe en device-id, ce qui débloque les jeux en ligne sur Epic Online Services (Dragon Ball, etc.). Le fichier `epic_proxy.log` est écrit par le proxy à côté de l’exécutable.
 - **Fichiers OnlineFix du jeu** : si `GLinject/OnlineFix/<APPID>/` contient des fichiers (DLL, ini du fix en ligne du jeu), ils sont copiés dans le dossier du jeu en gardant l’arborescence ; l’original est sauvegardé dans `%LOCALAPPDATA%/GLR_Manager/onlinefix_backup/<APPID>/`.
 
 Le proxy EOS et les fichiers sont appliqués au clic droit (activation) et réappliqués à chaque lancement. La désactivation restaure les originaux. Un jeu sans SDK EOS et sans dossier `OnlineFix/<APPID>` garde `-onlinefix` seul et ne se connecte que s’il utilise les lobbys Steam.
