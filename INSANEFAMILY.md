@@ -51,7 +51,7 @@ Avec `[presence] display = "none"`, le vrai nom du jeu n'est pas diffusé aux am
 
 Le toggle `-onlinefix` applique désormais les portes en ligne de la version Linux :
 
-- **480 (Spacewar)** : `-onlinefix` dans `localconfig.vdf` (InsaneFamily spoof l'AppID réseau en 480).
+- **480 (Spacewar)** : `-onlinefix` dans `localconfig.vdf` (InsaneFamily spoof l'AppID réseau en 480). `-realappid` est gardé pour les jeux dont le lanceur EAC exige le vrai AppID au démarrage (DBXV2 : erreur 86 sans lui). Avec la DLL ZSteamTool 1.2.4, l'overlay reste en 480 et les invitations `LobbyInvite` 480 sont réécrites pour le jeu : `-realappid` ne casse plus les invitations Spacewar.
 - **Proxy EOS** : `GLinject/EosProxy/EOSSDK-Win64-Shipping.dll` (eos-proxy v1.0.0, SHA-256 `00e0f034af8ba3ca53cc1a1d046d8f92c0c58cb90e252253d286ef8ce0d23916`) est copié sur chaque `EOSSDK-Win64-Shipping.dll` du dossier du jeu (original renommé `.yes`). Le login EOS passe en device-id : les jeux EOS (Dragon Ball, etc.) se connectent.
 - **Fichiers OnlineFix du jeu** : `GLinject/OnlineFix/<APPID>/` est copié dans le dossier du jeu (arborescence conservée), avec sauvegarde des originaux dans `onlinefix_backup/<APPID>/`. C'est la porte équivalente à un fix en ligne complet (OnlineFix64, winmm, etc.).
 
@@ -83,8 +83,10 @@ Le Lua se recharge à chaud : écrire `steamluma.lua` pendant que Steam tourne s
 - Au démarrage, l'app restaure les DLL injectées et arrête Steam si nécessaire. Les DLL sont absentes de `Steam/` entre deux sessions : c'est normal.
 - `GLinject/user32.dll` est toujours présent dans le dépôt mais ne doit pas être copié.
 - Vérifier le hash des DLL avant toute mise à jour :
-  - `InsaneFamily.dll` : `0E137AC0F8B4245B3E2C4495DA717ACC33FD8B9A65AEC8729D8F05DC5EFA19D8`
-  - `xinput1_4.dll` : `4DCD3F1AF0B07C89DA7D4116D895716ABDFEF1D3564014B83D626D05B6673E47`
+  - `InsaneFamily.dll` (ZSteamTool 1.2.4, nom de fichier conservé) : `A3C7091DAD6A9D7646F4B22AEB4588F9C1A2927C6EBD3A95A6437925F02E1599`
+  - `xinput1_4.dll` (chargeur ZSteamTool, chaîne `OpenSteamTool.dll` remplacée par `InsaneFamily.dll`) : `DED4A4016242FD87F1502E39C430F77E7B8C29798BB6DE1F5CD214DEBD663D44`
+  - Le `[family_share]` de `opensteamtool.toml` n'est plus lu par ce build ; le contournement famille passe par la logique interne de ZSteamTool (licences Lua traitées comme possédées, jeux partagés+Lua masqués en AppID factice).
+  - Anciennes DLL InsaneFamily 1.2.1 sauvegardées dans `%LOCALAPPDATA%/GLR_Manager/gl_backup/` : `0E137AC0F8B4245B3E2C4495DA717ACC33FD8B9A65AEC8729D8F05DC5EFA19D8` (`InsaneFamily.dll`), `4DCD3F1AF0B07C89DA7D4116D895716ABDFEF1D3564014B83D626D05B6673E47` (`xinput1_4.dll`).
 
 ## Si un AppID n'est pas détecté
 
