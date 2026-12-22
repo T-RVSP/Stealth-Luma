@@ -54,7 +54,7 @@ def setup_logging():
         handlers=handlers,
         force=True,
     )
-CURRENT_VERSION = "1.7.4"
+CURRENT_VERSION = "1.7.8"
 APP_NAME = "Stealth Luma"
 GITHUB_REPO = "T-RVSP/Stealth-Luma"
 GITHUB_API_LATEST_RELEASE = "https://api.github.com/repos/{0}/releases/latest".format(GITHUB_REPO)
@@ -65,7 +65,6 @@ GLINJECT_DIR_NAME = "GLinject"
 GLINJECT_EXTRACT_BLOCKED = False
 GREENLUMA_DOWNLOAD_URL = "https://cs.rin.ru/forum/viewtopic.php?f=29&t=103709"
 GREENLUMA_ZIP_PASSWORD = "cs.rin.ru"
-STEALTH_DELETE_CACHE_EXE = "DeleteSteamAppCache.exe"
 STEALTH_FAMILY_DLL = "InsaneFamily.dll"
 STEALTH_FAMILY_LOADER = "xinput1_4.dll"
 STEALTH_APPLIST_MANAGER = "AppListManager.exe"
@@ -77,7 +76,6 @@ STEALTH_DEPLOY_FILES = (
     (STEALTH_FAMILY_LOADER, STEALTH_FAMILY_LOADER),
 )
 STEALTH_REQUIRED_FILES = (
-    STEALTH_DELETE_CACHE_EXE,
     STEALTH_FAMILY_DLL,
     STEALTH_FAMILY_LOADER,
 )
@@ -361,8 +359,9 @@ class ProfileManager:
             os.remove(filepath)
 
 class Config:
-    def __init__(self, steam_path="", greenluma_path="", no_hook=False, version=CURRENT_VERSION, last_profile="default", check_update=True, use_steamdb=False, manager_msg=False, language="fr"):
+    def __init__(self, steam_path="", greenluma_path="", no_hook=False, version=CURRENT_VERSION, last_profile="default", check_update=True, use_steamdb=False, manager_msg=False, language="fr", onlinefix_appids=None):
         self.steam_path = steam_path
+        self.onlinefix_appids = [str(appid) for appid in (onlinefix_appids or [])]
         self.greenluma_path = greenluma_path
         self.no_hook = no_hook
         self.version = version
@@ -469,7 +468,7 @@ def extract_greenluma_archive(zip_path):
     if not greenluma_is_installed():
         raise RuntimeError(
             "Archive extraite, mais les fichiers mode furtif sont introuvables dans GLinject "
-            "(DeleteSteamAppCache.exe, InsaneFamily.dll, xinput1_4.dll). "
+            "(InsaneFamily.dll, xinput1_4.dll). "
             "Vérifiez que vous avez sélectionné la bonne archive {0} 2026.".format(APP_NAME)
         )
 
@@ -1327,7 +1326,7 @@ def ensure_greenluma_path(config):
     else:
         logging.info(
             "Dossier GLinject prêt : %s - fichiers mode furtif manquants "
-            "(DeleteSteamAppCache.exe, InsaneFamily.dll, xinput1_4.dll)",
+            "(InsaneFamily.dll, xinput1_4.dll)",
             glinject,
         )
 
@@ -1339,16 +1338,294 @@ def get_steam_applist_path(steam_dir=None):
     return os.path.join(target_dir, "AppList")
 
 
-def run_delete_steam_app_cache(glinject_path=None):
-    """Étape 1 du mode furtif : purge le cache applicatif Steam."""
-    glinject = os.path.abspath(glinject_path or get_glinject_path())
-    exe_path = os.path.join(glinject, STEALTH_DELETE_CACHE_EXE)
-    if not os.path.isfile(exe_path):
-        raise FileNotFoundError(
-            "{0} introuvable dans GLinject.".format(STEALTH_DELETE_CACHE_EXE)
+def purge_steam_app_cache(steam_dir=None):
+    """Vide packageinfo.vdf et appinfo.vdf comme DeleteSteamAppCache.exe.
+
+    Le dossier appcache/appinfo/ (shards Steam recents) est volontairement conservé :
+    le supprimer provoque l'erreur 86 sur certains jeux.
+    """
+    target_dir = steam_dir or get_steam_directory()
+    appcache = os.path.join(target_dir, "appcache")
+    if not os.path.isdir(appcache):
+        return False
+
+    removed = False
+    for name in ("packageinfo.vdf", "appinfo.vdf"):
+        try:
+            os.remove(os.path.join(appcache, name))
+            removed = True
+        except FileNotFoundError:
+            pass
+    if removed:
+        logging.info("Cache Steam purgé dans %s", appcache)
+    return removed
+
+ONLINEFIX_OPTION = "-onlinefix"
+# -realappid fait répondre le vrai AppID quand le jeu le demande : sans lui,
+# certains jeux lancés en Spacewar 480 s'arrêtent au démarrage (erreur 86).
+ONLINEFIX_REALAPPID_OPTION = "-realappid"
+ONLINEFIX_LAUNCH_OPTIONS = (ONLINEFIX_OPTION, ONLINEFIX_REALAPPID_OPTION)
+VDF_APPS_PATH = ("UserLocalConfigStore", "Software", "Valve", "Steam", "apps")
+
+
+def get_onlinefix_appids():
+    raw = getattr(config, "onlinefix_appids", []) or []
+    return [str(appid).strip() for appid in raw if str(appid).strip()]
+
+
+def is_onlinefix_enabled(appid):
+    return str(appid).strip() in get_onlinefix_appids()
+
+
+def set_onlinefix_enabled(appid, enabled):
+    appid = str(appid).strip()
+    if not appid.isdigit():
+        return False
+    with get_config() as cfg:
+        values = [
+            str(value).strip()
+            for value in (getattr(cfg, "onlinefix_appids", []) or [])
+            if str(value).strip()
+        ]
+        if enabled and appid not in values:
+            values.append(appid)
+        elif not enabled and appid in values:
+            values.remove(appid)
+        cfg.onlinefix_appids = values
+    return enabled
+
+
+def get_steam_localconfig_path(steam_dir=None, account_id=""):
+    target_dir = steam_dir or get_steam_directory()
+    account_id = str(account_id or "").strip() or get_steam_account_id(target_dir)
+    if not account_id:
+        return ""
+    return os.path.join(target_dir, "userdata", account_id, "config", "localconfig.vdf")
+
+
+def _vdf_quote(value):
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _vdf_tokens(text):
+    tokens = []
+    i = 0
+    n = len(text)
+    while i < n:
+        c = text[i]
+        if c == '"':
+            j = i + 1
+            chars = []
+            while j < n:
+                ch = text[j]
+                if ch == "\\" and j + 1 < n:
+                    chars.append(text[j + 1])
+                    j += 2
+                    continue
+                if ch == '"':
+                    break
+                chars.append(ch)
+                j += 1
+            if j >= n:
+                return None
+            tokens.append(("str", "".join(chars), i, j + 1))
+            i = j + 1
+        elif c in "{}":
+            tokens.append((c, c, i, i + 1))
+            i += 1
+        elif c == "/" and i + 1 < n and text[i + 1] == "/":
+            end = text.find("\n", i)
+            i = n if end < 0 else end + 1
+        else:
+            i += 1
+    return tokens
+
+
+def _vdf_block_end(tokens, open_index):
+    depth = 0
+    for index in range(open_index, len(tokens)):
+        kind = tokens[index][0]
+        if kind == "{":
+            depth += 1
+        elif kind == "}":
+            depth -= 1
+            if depth == 0:
+                return index
+    return -1
+
+
+def _vdf_entries(tokens, start, end):
+    entries = []
+    index = start
+    while index < end:
+        kind, key, _, _ = tokens[index]
+        if kind != "str" or index + 1 >= end:
+            return None
+        next_kind = tokens[index + 1][0]
+        if next_kind == "{":
+            close = _vdf_block_end(tokens, index + 1)
+            if close < 0 or close >= end:
+                return None
+            entries.append({"key": key, "block": (index + 1, close)})
+            index = close + 1
+        elif next_kind == "str":
+            entries.append({"key": key, "value_tok": index + 1})
+            index += 2
+        else:
+            return None
+    return entries
+
+
+def _vdf_find_block(tokens, path):
+    open_index, close_index = -1, len(tokens)
+    for position, name in enumerate(path):
+        start = 0 if position == 0 else open_index + 1
+        entries = _vdf_entries(tokens, start, close_index)
+        if entries is None:
+            return None
+        match = next(
+            (entry for entry in entries if entry["key"] == name and "block" in entry),
+            None,
         )
-    subprocess.run([exe_path], cwd=glinject, check=True)
-    logging.info("DeleteSteamAppCache.exe exécuté")
+        if match is None:
+            return None
+        open_index, close_index = match["block"]
+    return open_index, close_index
+
+
+def _line_indent(text, pos):
+    line_start = text.rfind("\n", 0, pos) + 1
+    prefix = text[line_start:pos]
+    return prefix if not prefix.strip() else ""
+
+
+def _set_launch_option_in_text(text, appid, option, enabled):
+    """Ajoute ou retire `option` dans LaunchOptions de l'AppID (texte localconfig.vdf)."""
+    tokens = _vdf_tokens(text)
+    if tokens is None:
+        return text, False
+    apps = _vdf_find_block(tokens, VDF_APPS_PATH)
+    if apps is None:
+        return text, False
+    entries = _vdf_entries(tokens, apps[0] + 1, apps[1])
+    if entries is None:
+        return text, False
+    app_entry = next(
+        (entry for entry in entries if entry["key"] == str(appid) and "block" in entry),
+        None,
+    )
+
+    if app_entry is None:
+        if not enabled:
+            return text, False
+        close_pos = tokens[apps[1]][2]
+        close_indent = _line_indent(text, close_pos)
+        insert_at = close_pos - len(close_indent)
+        block = (
+            close_indent + "\t" + _vdf_quote(str(appid)) + "\n"
+            + close_indent + "\t{\n"
+            + close_indent + "\t\t\"LaunchOptions\"\t\t" + _vdf_quote(option) + "\n"
+            + close_indent + "\t}\n"
+        )
+        return text[:insert_at] + block + text[insert_at:], True
+
+    open_tok, close_tok = app_entry["block"]
+    children = _vdf_entries(tokens, open_tok + 1, close_tok)
+    if children is None:
+        return text, False
+    launch_entry = next(
+        (entry for entry in children if entry["key"] == "LaunchOptions" and "value_tok" in entry),
+        None,
+    )
+    if launch_entry is not None:
+        value_index = launch_entry["value_tok"]
+        current = tokens[value_index][1]
+        parts = current.split()
+        if enabled:
+            if option in parts:
+                return text, False
+            new_value = " ".join(parts + [option])
+        else:
+            if option not in parts:
+                return text, False
+            new_value = " ".join(part for part in parts if part != option)
+        replacement = _vdf_quote(new_value)
+        start = tokens[value_index][2]
+        end = tokens[value_index][3]
+        return text[:start] + replacement + text[end:], True
+
+    if not enabled:
+        return text, False
+    brace_pos = tokens[open_tok][2]
+    next_line = text.find("\n", brace_pos)
+    if next_line < 0:
+        return text, False
+    line_start = next_line + 1
+    indent_end = line_start
+    while indent_end < len(text) and text[indent_end] in "\t ":
+        indent_end += 1
+    child_indent = text[line_start:indent_end]
+    if not child_indent:
+        child_indent = _line_indent(text, brace_pos) + "\t"
+    line = child_indent + '"LaunchOptions"\t\t' + _vdf_quote(option) + "\n"
+    return text[:line_start] + line + text[line_start:], True
+
+
+def sync_onlinefix_launch_options(steam_dir=None, account_id=""):
+    """Applique -onlinefix -realappid aux AppID activés et les retire des autres."""
+    target_dir = steam_dir or get_steam_directory()
+    path = get_steam_localconfig_path(target_dir, account_id)
+    if not path or not os.path.isfile(path):
+        logging.warning("localconfig.vdf introuvable : %s", path)
+        return False
+    try:
+        with open(path, "r", encoding="utf-8", errors="ignore", newline="") as file_:
+            text = file_.read()
+    except OSError as err:
+        logging.warning("Lecture localconfig.vdf impossible : %s", err)
+        return False
+
+    enabled = set(get_onlinefix_appids())
+    tokens = _vdf_tokens(text)
+    apps = _vdf_find_block(tokens, VDF_APPS_PATH) if tokens else None
+    if apps is None:
+        logging.warning("Bloc apps introuvable dans %s", path)
+        return False
+
+    app_ids = set(enabled)
+    entries = _vdf_entries(tokens, apps[0] + 1, apps[1]) or []
+    for entry in entries:
+        if "block" not in entry or not entry["key"].isdigit():
+            continue
+        open_tok, close_tok = entry["block"]
+        children = _vdf_entries(tokens, open_tok + 1, close_tok) or []
+        for child in children:
+            if child["key"] != "LaunchOptions" or "value_tok" not in child:
+                continue
+            parts = tokens[child["value_tok"]][1].split()
+            if any(option in parts for option in ONLINEFIX_LAUNCH_OPTIONS):
+                app_ids.add(entry["key"])
+
+    new_text = text
+    for appid in sorted(app_ids):
+        for option in ONLINEFIX_LAUNCH_OPTIONS:
+            new_text, _changed = _set_launch_option_in_text(
+                new_text, appid, option, appid in enabled
+            )
+    if new_text == text:
+        logging.info("Options -onlinefix déjà à jour (%d activé(s))", len(enabled))
+        return True
+    try:
+        tmp_path = path + ".steamluma.tmp"
+        with open(tmp_path, "w", encoding="utf-8", newline="") as file_:
+            file_.write(new_text)
+        os.replace(tmp_path, path)
+    except OSError as err:
+        logging.warning("Écriture localconfig.vdf impossible (Steam ouvert ?) : %s", err)
+        return False
+    logging.info("Options -onlinefix appliquées dans localconfig.vdf (%d activé(s))", len(enabled))
+    return True
+
 
 
 def _steam_file_backup_path(target_name):

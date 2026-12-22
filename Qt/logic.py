@@ -8,10 +8,9 @@ from PyQt5.QtWidgets import (
     QApplication, QWidgetAction, QLabel, QWidget, QVBoxLayout, QPushButton,
 )
 from PyQt5.QtCore import Qt, QModelIndex, QVariant, QThread, pyqtSignal, QAbstractTableModel, QSize, QEvent, QTimer, QUrl
-from PyQt5.QtGui import QKeySequence, QIcon, QPalette, QColor, QPainter, QDesktopServices
+from PyQt5.QtGui import QKeySequence, QIcon, QPalette, QColor, QPainter, QDesktopServices, QPixmap
 import os
 import logging
-import subprocess
 import threading
 import core
 from Qt.theme import Colors, tray_menu_stylesheet
@@ -204,6 +203,8 @@ class MainWindow(QMainWindow):
         self.main_window.no_hook_checkbox.hide()
         self.populate_list(self.main_window.games_list, games)
         self.main_window.games_list.dropEvent = self.drop_event_handler
+        self.main_window.games_list.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.main_window.games_list.customContextMenuRequested.connect(self._show_games_list_menu)
         self.editor_model = EditorTableModel()
         table = self.main_window.search_result
         table.setStyleSheet("")
@@ -618,8 +619,14 @@ class MainWindow(QMainWindow):
                     child = profile_manager.profiles.get(linked_name)
                     if not child:
                         continue
+                    main_game = core.get_profile_main_game(child, core.config.steam_path)
+                    appid = main_game.id if main_game else str(child.source_app_id or "")
                     list_.addItem(
-                        "{0} ({1})".format(linked_name, len(child.games))
+                        self._make_list_item(
+                            "{0} ({1})".format(linked_name, len(child.games)),
+                            appid,
+                            "Game" if appid else "",
+                        )
                     )
                 if list_.count() > 0:
                     list_.setCurrentRow(0)
@@ -1006,13 +1013,71 @@ class MainWindow(QMainWindow):
                 msg += i18n.tr("entries_skipped", skipped, core.APPLIST_MAX_ENTRIES)
             self.show_popup(msg)
 
+    def _make_list_item(self, label, appid="", app_type=""):
+        entry = QListWidgetItem(label)
+        if appid:
+            entry.setData(Qt.UserRole, str(appid))
+        entry.setData(Qt.UserRole + 1, app_type)
+        self._apply_onlinefix_marker(entry)
+        return entry
+
     def populate_list(self, list_, data):
         list_.clear()
         for item in data:
             label = item.name
             if item.type == "DLC":
                 label = "{0}{1}".format(item.name, i18n.tr("dlc_suffix"))
-            list_.addItem(label)
+            list_.addItem(self._make_list_item(label, item.id, item.type))
+
+    def _onlinefix_badge_icon(self):
+        if not hasattr(self, "_onlinefix_icon_cache"):
+            pixmap = QPixmap(14, 14)
+            pixmap.fill(Qt.transparent)
+            painter = QPainter(pixmap)
+            painter.setRenderHint(QPainter.Antialiasing)
+            painter.setPen(QColor("#0c1017"))
+            painter.setBrush(QColor(Colors.ACCENT))
+            painter.drawEllipse(1, 1, 12, 12)
+            painter.end()
+            self._onlinefix_icon_cache = QIcon(pixmap)
+        return self._onlinefix_icon_cache
+
+    def _apply_onlinefix_marker(self, entry):
+        appid = entry.data(Qt.UserRole)
+        is_game = entry.data(Qt.UserRole + 1) == "Game"
+        font = entry.font()
+        if is_game and appid and core.is_onlinefix_enabled(appid):
+            entry.setIcon(self._onlinefix_badge_icon())
+            entry.setData(Qt.ForegroundRole, QColor(Colors.ACCENT))
+            font.setBold(True)
+            entry.setFont(font)
+            entry.setToolTip(i18n.tr("onlinefix_badge_tooltip"))
+            return
+        entry.setIcon(QIcon())
+        entry.setData(Qt.ForegroundRole, None)
+        font.setBold(False)
+        entry.setFont(font)
+        entry.setToolTip("")
+
+    def _show_games_list_menu(self, pos):
+        list_ = self.main_window.games_list
+        entry = list_.itemAt(pos)
+        if entry is None:
+            return
+        appid = entry.data(Qt.UserRole)
+        if not appid or entry.data(Qt.UserRole + 1) != "Game":
+            return
+        enabled = core.is_onlinefix_enabled(appid)
+        menu = QMenu(list_)
+        action = menu.addAction(
+            i18n.tr("onlinefix_disable" if enabled else "onlinefix_enable")
+        )
+        if menu.exec_(list_.viewport().mapToGlobal(pos)) != action:
+            return
+        core.set_onlinefix_enabled(appid, not enabled)
+        self._apply_onlinefix_marker(entry)
+        if not core.sync_onlinefix_launch_options():
+            logging.warning("Option -onlinefix non appliquée maintenant dans localconfig.vdf")
 
     def remove_selected(self):
         items = self.main_window.games_list.selectedItems()
@@ -1234,7 +1299,8 @@ class MainWindow(QMainWindow):
 
         try:
             self._stop_achievement_cache()
-            core.run_delete_steam_app_cache(gl_path)
+            core.sync_onlinefix_launch_options()
+            core.purge_steam_app_cache()
             core.createFiles(launch_games, profile_manager=profile_manager)
             core.deploy_stealth_files_to_steam(glinject_path=gl_path)
             self._stealth_user32_active = True
@@ -1245,9 +1311,6 @@ class MainWindow(QMainWindow):
         except OSError as err:
             core.logging.exception(err)
             self.show_popup(i18n.tr("stealth_launch_failed"))
-        except subprocess.CalledProcessError as err:
-            core.logging.exception(err)
-            self.show_popup(i18n.tr("delete_cache_failed"))
         except RuntimeError as err:
             self.show_popup(str(err))
 

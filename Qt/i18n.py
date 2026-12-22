@@ -88,7 +88,7 @@ _STRINGS = {
         "greenluma_not_found": "{0} introuvable",
         "greenluma_install_text": (
             "Les fichiers mode furtif sont absents du dossier GLinject "
-            "(DeleteSteamAppCache.exe, InsaneFamily.dll, xinput1_4.dll).\n\n"
+            "(InsaneFamily.dll, xinput1_4.dll).\n\n"
             "Téléchargez {0} 2026 sur cs.rin.ru, puis sélectionnez l'archive ZIP "
             "téléchargée pour l'installer automatiquement (mot de passe : cs.rin.ru)."
         ),
@@ -149,14 +149,13 @@ _STRINGS = {
         ),
         "cannot_close_steam": "Impossible de fermer Steam. Fermez-le manuellement puis réessayez.",
         "stealth_launch_failed": "Échec du lancement mode furtif. Consultez errors.log.",
-        "delete_cache_failed": "DeleteSteamAppCache.exe a échoué. Consultez errors.log.",
         "cannot_generate_applist": "Impossible de générer l'AppList. Consultez errors.log.",
         "applist_generated": "AppList générée dans le dossier Steam",
         "enter_path": "Veuillez saisir un chemin",
         "invalid_path": "Chemin invalide",
         "steam_exe_not_found": "Steam.exe introuvable dans ce dossier",
         "steam_not_detected": "Steam introuvable automatiquement. Indiquez le dossier d'installation.",
-        "stealth_files_missing": "Fichiers mode furtif introuvables (DeleteSteamAppCache.exe, InsaneFamily.dll, xinput1_4.dll)",
+        "stealth_files_missing": "Fichiers mode furtif introuvables (InsaneFamily.dll, xinput1_4.dll)",
         "stealth_files_blocked_defender": (
             "Windows Defender a bloqué l'extraction des fichiers mode furtif.\n\n"
             "Ajoutez une exclusion dans Sécurité Windows pour :\n"
@@ -164,6 +163,9 @@ _STRINGS = {
             "Puis relancez Stealth Luma."
         ),
         "dlc_suffix": " [DLC]",
+        "onlinefix_enable": "Activer Spacewar -onlinefix",
+        "onlinefix_disable": "Désactiver Spacewar -onlinefix",
+        "onlinefix_badge_tooltip": "Spacewar -onlinefix activé (-onlinefix -realappid) — clic droit pour désactiver",
     },
     "en": {
         "developed_by": "Developed by ShyninG",
@@ -247,7 +249,7 @@ _STRINGS = {
         "greenluma_not_found": "{0} not found",
         "greenluma_install_text": (
             "Stealth mode files are missing from the GLinject folder "
-            "(DeleteSteamAppCache.exe, InsaneFamily.dll, xinput1_4.dll).\n\n"
+            "(InsaneFamily.dll, xinput1_4.dll).\n\n"
             "Download {0} 2026 on cs.rin.ru, then select the downloaded ZIP archive "
             "to install automatically (password: cs.rin.ru)."
         ),
@@ -307,14 +309,13 @@ _STRINGS = {
         ),
         "cannot_close_steam": "Unable to close Steam. Close it manually and try again.",
         "stealth_launch_failed": "Stealth mode launch failed. See errors.log.",
-        "delete_cache_failed": "DeleteSteamAppCache.exe failed. See errors.log.",
         "cannot_generate_applist": "Unable to generate AppList. See errors.log.",
         "applist_generated": "AppList generated in the Steam folder",
         "enter_path": "Please enter a path",
         "invalid_path": "Invalid path",
         "steam_exe_not_found": "Steam.exe not found in this folder",
         "steam_not_detected": "Steam not detected automatically. Enter the installation folder.",
-        "stealth_files_missing": "Stealth mode files not found (DeleteSteamAppCache.exe, InsaneFamily.dll, xinput1_4.dll)",
+        "stealth_files_missing": "Stealth mode files not found (InsaneFamily.dll, xinput1_4.dll)",
         "stealth_files_blocked_defender": (
             "Windows Defender blocked extraction of stealth mode files.\n\n"
             "Add an exclusion in Windows Security for:\n"
@@ -322,6 +323,9 @@ _STRINGS = {
             "Then restart Stealth Luma."
         ),
         "dlc_suffix": " [DLC]",
+        "onlinefix_enable": "Enable Spacewar -onlinefix",
+        "onlinefix_disable": "Disable Spacewar -onlinefix",
+        "onlinefix_badge_tooltip": "Spacewar -onlinefix enabled (-onlinefix -realappid) — right-click to disable",
     },
 }
 

@@ -8,7 +8,6 @@ Mémo pour éviter les erreurs déjà rencontrées sur la méthode Famille Steam
 - Fichiers copiés dans le dossier Steam :
   - `GLinject/InsaneFamily.dll` → `Steam/InsaneFamily.dll`
   - `GLinject/xinput1_4.dll` → `Steam/xinput1_4.dll`
-- `GLinject/DeleteSteamAppCache.exe` est requis dans `GLinject/` mais n'est pas copié dans Steam.
 - Ne **pas** déployer `GLinject/user32.dll` : c'est une DLL GreenLuma 1.8+ qui lit `AppList/AppList.ini` et affiche « Failed to open ini! ». Retirée de `STEALTH_DEPLOY_FILES`.
 
 ## Ce que la DLL lit vraiment
