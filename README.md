@@ -9,7 +9,7 @@ Il prépare l’AppList, gère vos profils (comptes Steam et jeux) et lance Stea
 
 ## Nouveautés 1.7.8
 
-- **Mode en ligne Windows (méthode Linux).** En plus de `-onlinefix` (Spacewar 480), Stealth Luma applique le proxy EOS (`GLinject/EosProxy/EOSSDK-Win64-Shipping.dll`, original renommé `.yes`) et les fichiers `GLinject/OnlineFix/<APPID>/` au dossier du jeu. Les jeux `-onlinefix` sont exclus du filtre `[family_share]` de `opensteamtool.toml`. La désactivation restaure les originaux.
+- **Mode en ligne Windows (méthode Linux).** En plus de `-onlinefix` (Spacewar 480), Stealth Luma applique le proxy EOS (`GLinject/EosProxy/EOSSDK-Win64-Shipping.dll`, original renommé `.yes`) et les fichiers `GLinject/OnlineFix/<APPID>/` au dossier du jeu. Les jeux `-onlinefix` sont exclus du filtre `[family_share]` de `opensteamtool.toml`. La désactivation restaure les originaux. La DLL furtive est patchée pour que l'overlay Steam reste en Spacewar 480 même avec `-realappid` : l'invitation envoyée est une invitation Spacewar.
 - **`DeleteSteamAppCache.exe` retiré.** Stealth Luma supprime lui-même `appcache/packageinfo.vdf` et `appcache/appinfo.vdf` avant le lancement, comme le faisait l’exécutable : plus de fichier externe (faux positif antivirus).
 - **Spacewar `-onlinefix` par jeu (option).** Clic droit sur un jeu dans la liste (profil jeu ou profil compte Steam) pour activer ou désactiver `-onlinefix`. L’option est ajoutée avec `-realappid` (`-onlinefix -realappid`) ou retirée dans les options de lancement Steam (`userdata/<compte>/config/localconfig.vdf`). `-realappid` évite l’erreur 86 des jeux qui refusent l’AppID Spacewar 480 au démarrage. Un jeu activé porte un badge vert (pastille verte + nom en vert gras). Par défaut, rien n’est activé : les jeux gardent leur vrai AppID.
 
@@ -83,7 +83,7 @@ Le proxy EOS et les fichiers sont appliqués au clic droit (activation) et réap
 
 Un jeu branché sur EOS, des serveurs dédiés ou un réseau tiers ne se connecte pas avec `-onlinefix` seul : il faut le proxy EOS (automatique si le SDK est présent) ou le patch en ligne du jeu. Les jeux en mode en ligne sont retirés de la liste `[family_share] appids` de `opensteamtool.toml` pour que le filtre famille ne coupe pas leurs paquets réseau.
 
-Sur un jeu déjà activé, le clic droit propose **Ajouter -realappid** ou **Retirer -realappid**. `-realappid` demande à InsaneFamilyPatch de renvoyer le vrai AppID du jeu au lieu de 480 : il faut l’ajouter pour les jeux qui s’arrêtent au lancement avec l’erreur 86. Ne pas l’activer pour les jeux qui se connectent : le vrai AppID n’est pas possédé et la connexion en ligne échoue.
+Sur un jeu déjà activé, le clic droit propose **Ajouter -realappid** ou **Retirer -realappid**. `-realappid` garde le vrai AppID visible par le jeu (le lanceur EAC de DBXV2 affiche sinon l’erreur 86 au lancement), tandis que la couche Steam reste en Spacewar 480 : l’overlay et les invitations partent en 480. À activer pour DBXV2 ; inutile pour les jeux qui se lancent et s’invitent déjà correctement avec `-onlinefix` seul.
 
 Steam lit les options de lancement au démarrage : la synchronisation est refaite juste après la fermeture de Steam, avant le lancement furtif. Si Steam est ouvert pendant le clic droit, l’option est appliquée au lancement suivant.
 

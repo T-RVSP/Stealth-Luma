@@ -83,7 +83,8 @@ Le Lua se recharge à chaud : écrire `steamluma.lua` pendant que Steam tourne s
 - Au démarrage, l'app restaure les DLL injectées et arrête Steam si nécessaire. Les DLL sont absentes de `Steam/` entre deux sessions : c'est normal.
 - `GLinject/user32.dll` est toujours présent dans le dépôt mais ne doit pas être copié.
 - Vérifier le hash des DLL avant toute mise à jour :
-  - `InsaneFamily.dll` : `0E137AC0F8B4245B3E2C4495DA717ACC33FD8B9A65AEC8729D8F05DC5EFA19D8`
+  - `InsaneFamily.dll` (patch invite : `hkBuildSpawnEnvBlock` ne réécrit plus `OverlayCGameID` en vrai AppID, l'overlay reste en 480 ; octets à RVA `0x83AD7` : `0F84D6000000` → `E9D700000090`) : `22533EECE3C502533672D8C842177DBFB98FA6064F1E9C9C4D297673B9B070CD`
+  - `InsaneFamily.dll` original non patché : `0E137AC0F8B4245B3E2C4495DA717ACC33FD8B9A65AEC8729D8F05DC5EFA19D8` (sauvegarde dans `%LOCALAPPDATA%/GLR_Manager/gl_backup/InsaneFamily_original.dll`)
   - `xinput1_4.dll` : `4DCD3F1AF0B07C89DA7D4116D895716ABDFEF1D3564014B83D626D05B6673E47`
 
 ## Si un AppID n'est pas détecté
